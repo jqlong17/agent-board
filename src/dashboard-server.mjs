@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { buildDashboardSnapshot } from './dashboard-data.mjs';
+import { loadProgressSpec } from './dashboard-progress.mjs';
 import { renderDashboardHtml } from './dashboard-ui.mjs';
 
 export function createDashboardServer({ repoRoot, boardPath = 'spec/tasks/BOARD.md' }) {
@@ -13,7 +14,9 @@ export function createDashboardServer({ repoRoot, boardPath = 'spec/tasks/BOARD.
   const clients = new Set();
 
   function getSnapshot() {
-    return buildDashboardSnapshot({ repoRoot, boardPath });
+    const snap = buildDashboardSnapshot({ repoRoot, boardPath });
+    snap.progress = loadProgressSpec({ repoRoot, boardPath });
+    return snap;
   }
 
   function broadcast() {

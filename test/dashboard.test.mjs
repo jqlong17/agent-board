@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { buildDashboardSnapshot } from '../src/dashboard-data.mjs';
+import { loadProgressSpec } from '../src/dashboard-progress.mjs';
 import { createDashboardServer } from '../src/dashboard-server.mjs';
 
 test('buildDashboardSnapshot computes KPI counts and shortName from card', () => {
@@ -64,4 +65,25 @@ test('createDashboardServer serves HTML and /api/board JSON', async () => {
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('loadProgressSpec returns null when absent and weighted overall when present', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-board-prog-'));
+  fs.mkdirSync(path.join(tmp, 'spec/tasks'), { recursive: true });
+  assert.equal(loadProgressSpec({ repoRoot: tmp }), null);
+
+  fs.writeFileSync(
+    path.join(tmp, 'spec/tasks/PROGRESS.json'),
+    JSON.stringify({
+      project: 'Demo',
+      tracks: [
+        { id: 'arch', name: '技术架构', weight: 0.5, percent: 80, target: 'T1', current: 'C1', gaps: 'G1' },
+        { id: 'ui', name: 'UI', weight: 0.5, percent: 100, target: 'T2', current: 'C2', gaps: 'G2' }
+      ]
+    })
+  );
+  const prog = loadProgressSpec({ repoRoot: tmp });
+  assert.equal(prog.overallPercent, 90);
+  assert.equal(prog.tracks.length, 2);
+  fs.rmSync(tmp, { recursive: true, force: true });
 });

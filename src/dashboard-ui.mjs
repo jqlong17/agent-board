@@ -20,12 +20,28 @@ export function renderDashboardHtml() {
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif; background: var(--bg); color: var(--text); }
   .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 20px 40px; }
-  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; gap: 12px; flex-wrap: wrap; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 12px; flex-wrap: wrap; }
   h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
   .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); padding: 5px 10px; border-radius: 999px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; animation: pulse 1.8s infinite; }
   .dot.off { background: #ef4444; animation: none; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  .overall { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin-bottom: 14px; display: none; }
+  .overall.show { display: block; }
+  .overall-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+  .overall-title { font-size: 13.5px; font-weight: 600; }
+  .overall-goal { font-size: 12px; color: var(--muted); margin-left: 8px; font-weight: 400; }
+  .overall-pct { font-size: 22px; font-weight: 750; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .bar-track { height: 8px; background: #eef0f4; border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #10b981); border-radius: 999px; transition: width .35s ease; }
+  .track-pills { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 9px; font-size: 12px; color: var(--muted); }
+  .track-pills b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .view-nav { display: flex; gap: 8px; margin-bottom: 14px; }
+  .vtab { border: 1px solid var(--border); background: var(--surface); color: var(--muted); padding: 7px 14px; border-radius: 9px; font-size: 13px; font-weight: 550; cursor: pointer; }
+  .vtab.active { background: var(--text); color: #fff; border-color: var(--text); }
+  .hidden { display: none !important; }
+  .mini-bar { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+  .mini-bar .bar-track { flex: 1; height: 6px; }
   .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
   .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
   .kpi-label { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
@@ -71,6 +87,21 @@ export function renderDashboardHtml() {
     <div class="live"><span id="dot" class="dot"></span><span id="liveText">实时热更新中</span><span id="updatedAt"></span></div>
   </header>
 
+  <section class="overall" id="overallBox">
+    <div class="overall-top">
+      <div><span class="overall-title" id="overallTitle">总体目标进度</span><span class="overall-goal" id="overallGoal"></span></div>
+      <div class="overall-pct" id="overallPct">0%</div>
+    </div>
+    <div class="bar-track"><div class="bar-fill" id="overallBar" style="width:0%"></div></div>
+    <div class="track-pills" id="trackPills"></div>
+  </section>
+
+  <nav class="view-nav" id="viewNav">
+    <button class="vtab active" data-view="tasks">任务列表</button>
+    <button class="vtab hidden" id="progressTabBtn" data-view="progress">目标与进度对比</button>
+  </nav>
+
+  <div id="viewTasks">
   <section class="kpis">
     <div class="kpi run">
       <div class="kpi-label"><span>当日正在运行</span><span>CLAIMED</span></div>
@@ -128,10 +159,31 @@ export function renderDashboardHtml() {
       </div>
     </div>
   </section>
+  </div>
+
+  <div id="viewProgress" class="hidden">
+    <section class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>维度 / 方向</th>
+              <th>完成进度</th>
+              <th>目标定义（Target）</th>
+              <th>当前现状（Current）</th>
+              <th>剩余偏差 / 下一步</th>
+              <th>参考文档</th>
+            </tr>
+          </thead>
+          <tbody id="progressBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 </div>
 <script>
 const STATUS_LABEL = { CLAIMED: '运行中', IN_REVIEW: '待审查', READY: '待领取', DONE: '已完成' };
-const state = { data: null, filter: 'ALL', query: '', page: 1, pageSize: 10 };
+const state = { data: null, view: 'tasks', filter: 'ALL', query: '', page: 1, pageSize: 10 };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtTime = (ms) => {
@@ -149,9 +201,43 @@ const fmtDur = (ms) => {
   return r + 's';
 };
 
+function renderProgress(progress) {
+  const box = document.getElementById('overallBox');
+  const tabBtn = document.getElementById('progressTabBtn');
+  if (!progress || !progress.tracks || !progress.tracks.length) {
+    box.classList.remove('show');
+    tabBtn.classList.add('hidden');
+    if (state.view === 'progress') state.view = 'tasks';
+    return;
+  }
+  box.classList.add('show');
+  tabBtn.classList.remove('hidden');
+  document.getElementById('overallTitle').textContent = (progress.project || '项目') + ' · 总体目标进度';
+  document.getElementById('overallGoal').textContent = progress.goal || '';
+  document.getElementById('overallPct').textContent = progress.overallPercent + '%';
+  document.getElementById('overallBar').style.width = progress.overallPercent + '%';
+  document.getElementById('trackPills').innerHTML = progress.tracks.map((t) =>
+    '<span>' + esc(t.name) + ' <b>' + t.percent + '%</b></span>'
+  ).join('');
+  document.getElementById('progressBody').innerHTML = progress.tracks.map((t) =>
+    '<tr>' +
+      '<td class="short">' + esc(t.name) + '</td>' +
+      '<td><div class="mini-bar"><div class="bar-track"><div class="bar-fill" style="width:' + t.percent + '%"></div></div><span class="num"><b>' + t.percent + '%</b></span></div></td>' +
+      '<td class="obj">' + esc(t.target) + '</td>' +
+      '<td class="obj">' + esc(t.current) + '</td>' +
+      '<td class="obj">' + esc(t.gaps) + '</td>' +
+      '<td class="mono">' + esc(t.sourceDoc || '—') + '</td>' +
+    '</tr>'
+  ).join('');
+}
+
 function render() {
   if (!state.data) return;
-  const { summary, tasks, updatedAt, today } = state.data;
+  const { summary, tasks, updatedAt, today, progress } = state.data;
+  renderProgress(progress);
+  document.getElementById('viewTasks').classList.toggle('hidden', state.view !== 'tasks');
+  document.getElementById('viewProgress').classList.toggle('hidden', state.view !== 'progress');
+  document.querySelectorAll('#viewNav .vtab').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
   document.getElementById('kpiRun').textContent = summary.runningToday;
   document.getElementById('kpiRev').textContent = summary.inReviewCount;
   document.getElementById('kpiReady').textContent = summary.readyCount;
@@ -208,6 +294,12 @@ function render() {
   document.getElementById('nextBtn').disabled = state.page >= totalPages;
 }
 
+document.getElementById('viewNav').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-view]');
+  if (!btn) return;
+  state.view = btn.dataset.view;
+  render();
+});
 document.getElementById('tabs').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-k]');
   if (!btn) return;
