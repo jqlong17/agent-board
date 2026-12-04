@@ -69,6 +69,10 @@ npx agent-board init
 npx agent-board serve --port 4310
 ```
 
+> **Idempotent Auto-Launch on Claim**: You don't even need to start the server manually — the first time any worker runs `agent-board claim --agent <name>`, the CLI probes `127.0.0.1:4310`:
+> - **Not running**: acquires an atomic lock, spawns the detached dashboard server, and opens the browser **once**;
+> - **Already running**: does nothing (zero duplicate processes or tabs). Pass `--no-open` or `AGENT_BOARD_NO_AUTO_OPEN=1` in headless/CI environments.
+
 Or run directly from a local clone:
 
 ```bash

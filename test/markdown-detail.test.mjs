@@ -5,7 +5,15 @@ import path from 'node:path';
 import test from 'node:test';
 import { buildDashboardSnapshot } from '../src/dashboard-data.mjs';
 import { createDashboardServer } from '../src/dashboard-server.mjs';
+import { renderDashboardHtml } from '../src/dashboard-ui.mjs';
 import { renderMarkdown } from '../src/markdown-render.mjs';
+
+test('renderDashboardHtml emits syntactically valid browser JavaScript', () => {
+  const html = renderDashboardHtml();
+  const match = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(match, 'expected inline <script> block');
+  assert.doesNotThrow(() => new Function(match[1]));
+});
 
 test('renderMarkdown renders headings, tables, code blocks, lists and escapes XSS', () => {
   const md = [

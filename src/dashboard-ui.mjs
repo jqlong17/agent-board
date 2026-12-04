@@ -392,8 +392,7 @@ document.getElementById('tbody').addEventListener('click', (e) => {
 });
 document.getElementById('backToListBtn').addEventListener('click', () => closeTaskDetail(true));
 window.addEventListener('hashchange', () => {
-  const m = location.hash.match(/^#task\/(.+)$/);
-  if (m) openTaskDetail(decodeURIComponent(m[1]), false);
+  if (location.hash.startsWith('#task/')) openTaskDetail(decodeURIComponent(location.hash.slice(6)), false);
   else if (state.view === 'detail') closeTaskDetail(false);
 });
 

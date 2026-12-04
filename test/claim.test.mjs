@@ -83,7 +83,10 @@ test('6 concurrent CLI processes racing for 3 READY tasks produce 0 duplicate cl
   fs.writeFileSync(path.join(tmp, 'spec/tasks/BOARD.md'), makeBoard(['T-01', 'T-02', 'T-03']));
 
   const workers = Array.from({ length: 6 }, (_, i) =>
-    execFileAsync(process.execPath, [BIN, 'claim', '--agent', `Worker-${i + 1}`, '--json'], { cwd: tmp })
+    execFileAsync(process.execPath, [BIN, 'claim', '--agent', `Worker-${i + 1}`, '--json'], {
+      cwd: tmp,
+      env: { ...process.env, AGENT_BOARD_NO_AUTO_OPEN: '1' }
+    })
   );
   const results = await Promise.all(workers);
   const parsed = results.map((r) => JSON.parse(r.stdout.trim()));

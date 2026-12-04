@@ -10,6 +10,7 @@ import {
   parseBoard,
   parseOpenFeedback
 } from './board.mjs';
+import { ensureDashboardRunning } from './auto-serve.mjs';
 import { claimNextTask } from './claim.mjs';
 import { detectConflicts } from './conflict.mjs';
 import { appendEvent } from './events.mjs';
@@ -302,6 +303,14 @@ async function cmdClaim(flags, cwd, stdout, stderr) {
   const boardPath = resolvePath(cwd, flags.board, 'spec/tasks/BOARD.md');
   const taskId = typeof flags.task === 'string' ? flags.task.trim() : null;
   const res = await claimNextTask({ cwd, boardPath, agent, taskId });
+  const shouldAutoServe =
+    res.ok &&
+    !flags['no-open'] &&
+    process.env.AGENT_BOARD_NO_AUTO_OPEN !== '1' &&
+    process.env.NODE_ENV !== 'test';
+  if (shouldAutoServe) {
+    await ensureDashboardRunning({ cwd, boardPath }).catch(() => {});
+  }
   if (flags.json) {
     writeOut(stdout, JSON.stringify(res));
     return 0;

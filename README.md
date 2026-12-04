@@ -69,6 +69,10 @@ npx agent-board init
 npx agent-board serve --port 4310
 ```
 
+> **自动拉起机制（幂等防重复）**：无需每次手动起服务——任意 Worker 首次执行 `agent-board claim --agent <name>` 领取任务时，CLI 会自动探测 `127.0.0.1:4310` 是否已在运行：
+> - **未运行**：以原子锁在后台拉起监控服务并自动打开浏览器页面一次；
+> - **已运行**：直接复用现有服务，**绝不重复启动进程或循环弹窗**（无头服务器/CI 可传 `--no-open` 或 `AGENT_BOARD_NO_AUTO_OPEN=1` 关闭自动开浏览器）。
+
 如果你克隆了本仓库本地使用：
 
 ```bash
