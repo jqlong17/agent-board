@@ -9,10 +9,13 @@ Zero-dependency Node ESM CLI for multi-agent task boards: parse `BOARD.md` / `FE
 node bin/agent-board.mjs init --dir /path/to/repo
 node bin/agent-board.mjs check --board /path/to/repo/BOARD.md
 node bin/agent-board.mjs conflict --files src/a.ts,src/b.ts --board /path/to/repo/BOARD.md
+node bin/agent-board.mjs serve --board spec/tasks/BOARD.md
 node --test test/*.test.mjs
 ```
 
 `init` writes `BOARD.md`, `FEEDBACK.md`, `WORKER-SKILL.md`, and `.agent-board/config.json` (with `hooks.preDispatch` / `hooks.verifyCmd` / `hooks.postWave` reserved for later waves). Existing files are kept unless you pass `--force`.
+
+`serve` starts a zero-dep live dashboard (HTML + `/api/board` + SSE `/events`) that hot-reloads when the board directory changes. Default bind is `http://127.0.0.1:4310`.
 
 ## Commands
 
@@ -22,9 +25,10 @@ node --test test/*.test.mjs
 | `check [--board] [--feedback] [--json]` | Compact status summary (or JSON) for a single AI inspect pass |
 | `conflict --files a,b [--board]` | Exit `1` if candidates overlap READY/CLAIMED Allowed Files |
 | `feedback --task --agent --cat --msg [--suggest]` | Append an `OPEN` feedback row |
+| `serve [--port] [--host] [--board]` | Live hot-reload monitoring page for the board |
 | `--help` / `-h` | Print usage |
 
-Exit codes: `0` ok, `1` conflicts found, `2` usage / unknown command / missing inputs.
+Exit codes: `0` ok, `1` conflicts found, `2` usage / unknown command / missing inputs / invalid port.
 
 ## Core v0.1 scope
 
