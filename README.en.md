@@ -10,7 +10,7 @@
 ## Live Dashboard Preview (Mock Demo Data)
 
 ### 1. Real-Time Task List (`agent-board serve`)
-Displays an optional overall progress bar + 4 live daily KPI cards (**Running Today / In Review / Ready / Done Today**) and a paginated task table with live ticking elapsed timers (powered by SSE + `fs.watch`, zero manual refresh):
+Displays an optional overall progress bar + 5 live KPI cards (**Running Today / In Review / Claimable / Waiting on prerequisites / Done Today**) and a paginated task table with live ticking elapsed timers (powered by SSE + `fs.watch`, zero manual refresh). A `READY` row whose `depends:` ids are not all `DONE` counts only as waiting, not as claimable:
 
 ![Live Task Board Dashboard](docs/screenshots/dashboard-tasks.png)
 

@@ -14,6 +14,7 @@ export function renderDashboardHtml() {
     --muted: #6b7280; --accent: #2563eb;
     --c-run: #d97706; --bg-run: #fef3c7;
     --c-ready: #2563eb; --bg-ready: #dbeafe;
+    --c-wait: #b45309; --bg-wait: #ffedd5;
     --c-rev: #7c3aed; --bg-rev: #ede9fe;
     --c-done: #059669; --bg-done: #d1fae5;
   }
@@ -42,13 +43,14 @@ export function renderDashboardHtml() {
   .hidden { display: none !important; }
   .mini-bar { display: flex; align-items: center; gap: 8px; min-width: 120px; }
   .mini-bar .bar-track { flex: 1; height: 6px; }
-  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
   .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
   .kpi-label { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
   .kpi-val { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .kpi.run .kpi-val { color: var(--c-run); }
   .kpi.rev .kpi-val { color: var(--c-rev); }
   .kpi.ready .kpi-val { color: var(--c-ready); }
+  .kpi.wait .kpi-val { color: var(--c-wait); }
   .kpi.done .kpi-val { color: var(--c-done); }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
   .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -70,6 +72,7 @@ export function renderDashboardHtml() {
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
   .st-CLAIMED { background: var(--bg-run); color: var(--c-run); }
   .st-READY { background: var(--bg-ready); color: var(--c-ready); }
+  .st-WAITING { background: var(--bg-wait); color: var(--c-wait); }
   .st-IN_REVIEW { background: var(--bg-rev); color: var(--c-rev); }
   .st-DONE { background: var(--bg-done); color: var(--c-done); }
   .pager { display: flex; align-items: center; justify-content: space-between; padding: 11px 16px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); gap: 10px; flex-wrap: wrap; }
@@ -112,8 +115,12 @@ export function renderDashboardHtml() {
       <div class="kpi-val" id="kpiRev">0</div>
     </div>
     <div class="kpi ready">
-      <div class="kpi-label"><span>待领取任务</span><span>READY</span></div>
+      <div class="kpi-label"><span>可领取</span><span>READY</span></div>
       <div class="kpi-val" id="kpiReady">0</div>
+    </div>
+    <div class="kpi wait">
+      <div class="kpi-label"><span>待前置</span><span>depends</span></div>
+      <div class="kpi-val" id="kpiWait">0</div>
     </div>
     <div class="kpi done">
       <div class="kpi-label"><span>当日已完成</span><span id="todayLabel"></span></div>
@@ -241,6 +248,7 @@ function render() {
   document.getElementById('kpiRun').textContent = summary.runningToday;
   document.getElementById('kpiRev').textContent = summary.inReviewCount;
   document.getElementById('kpiReady').textContent = summary.readyCount;
+  document.getElementById('kpiWait').textContent = summary.waitingCount || 0;
   document.getElementById('kpiDone').textContent = summary.doneToday;
   document.getElementById('todayLabel').textContent = today;
   document.getElementById('updatedAt').textContent = '· ' + fmtTime(updatedAt);
@@ -249,7 +257,8 @@ function render() {
     ['ALL', '全部 (' + tasks.length + ')'],
     ['CLAIMED', '运行中 (' + summary.runningToday + ')'],
     ['IN_REVIEW', '待审查 (' + summary.inReviewCount + ')'],
-    ['READY', '待领取 (' + summary.readyCount + ')'],
+    ['CLAIMABLE', '可领取 (' + summary.readyCount + ')'],
+    ['WAITING', '待前置 (' + (summary.waitingCount || 0) + ')'],
     ['DONE', '已完成 (' + tasks.filter(t => t.status === 'DONE').length + ')']
   ];
   document.getElementById('tabs').innerHTML = tabDefs.map(([k, label]) =>
@@ -258,7 +267,9 @@ function render() {
 
   const q = state.query.trim().toLowerCase();
   const filtered = tasks.filter((t) => {
-    if (state.filter !== 'ALL' && t.status !== state.filter) return false;
+    if (state.filter === 'CLAIMABLE' && !(t.status === 'READY' && !(t.waitingOn && t.waitingOn.length))) return false;
+    if (state.filter === 'WAITING' && !(t.status === 'READY' && t.waitingOn && t.waitingOn.length)) return false;
+    if (state.filter !== 'ALL' && state.filter !== 'CLAIMABLE' && state.filter !== 'WAITING' && t.status !== state.filter) return false;
     if (!q) return true;
     return (t.id + ' ' + t.shortName + ' ' + t.objective + ' ' + t.agent).toLowerCase().includes(q);
   });
@@ -280,7 +291,7 @@ function render() {
         '<td class="short">' + esc(t.shortName) + '</td>' +
         '<td class="obj">' + esc(t.objective) + '</td>' +
         '<td>' + esc(t.agent) + '</td>' +
-        '<td><span class="badge st-' + esc(t.status) + '">' + esc(t.waitingOn && t.waitingOn.length ? ('等待 ' + t.waitingOn.join(',')) : (STATUS_LABEL[t.status] || t.status)) + '</span></td>' +
+        '<td><span class="badge st-' + esc(t.waitingOn && t.waitingOn.length ? 'WAITING' : t.status) + '">' + esc(t.waitingOn && t.waitingOn.length ? ('等待 ' + t.waitingOn.join(',')) : (STATUS_LABEL[t.status] || t.status)) + '</span></td>' +
         '<td class="num">' + fmtTime(t.claimedAt) + '</td>' +
         '<td class="num">' + fmtTime(t.completedAt) + '</td>' +
         '<td class="num">' + fmtDur(dur) + '</td>' +

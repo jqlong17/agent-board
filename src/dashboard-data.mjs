@@ -199,6 +199,7 @@ export function buildDashboardSnapshot({
   const runningToday = tasks.filter((t) => t.status === 'CLAIMED').length;
   const inReviewCount = tasks.filter((t) => t.status === 'IN_REVIEW').length;
   const readyCount = tasks.filter((t) => t.status === 'READY' && t.waitingOn.length === 0).length;
+  const waitingCount = tasks.filter((t) => t.status === 'READY' && t.waitingOn.length > 0).length;
   const doneToday = tasks.filter((t) => t.status === 'DONE' && t.isToday).length;
 
   const statusRank = { CLAIMED: 0, IN_REVIEW: 1, READY: 2, DONE: 3 };
@@ -215,6 +216,7 @@ export function buildDashboardSnapshot({
       runningToday,
       inReviewCount,
       readyCount,
+      waitingCount,
       doneToday,
       total: tasks.length
     },
