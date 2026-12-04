@@ -23,7 +23,7 @@ Switch to the comparison tab to inspect per-track completion bars, target defini
 
 ## What Problems Does It Solve?
 
-Running 2–4 AI coding agents in parallel usually hits five walls:
+Running 2–4 AI coding agents in parallel usually hits these walls:
 
 1. **Merge Conflicts Everywhere** — agents unknowingly edit the same files.
    - **Solution**: Every task declares an `Allowed Files` whitelist. `agent-board conflict` blocks overlapping dispatches before work starts, paired with `git worktree` isolation.
@@ -35,6 +35,8 @@ Running 2–4 AI coding agents in parallel usually hits five walls:
    - **Solution**: `agent-board serve` gives a live local web dashboard; workers log friction into `FEEDBACK.md` so the orchestrator continuously improves scripts and templates.
 5. **Framework / SDK Lock-In** — mixing models across different IDEs and CLIs is painful.
    - **Solution**: Pure **Git + Markdown + Node.js built-ins** (zero third-party dependencies). Any agent that can read files and run shell commands works out of the box.
+6. **Topological deps marked READY anyway** — workers claim downstream cards from prose notes, or collide with in-flight Allowed Files.
+   - **Solution**: Machine-readable `depends:A+B` in the note; `agent-board ready` derives `CLAIMABLE` / `BLOCKED` / `WAVE0..N`; `claim` returns `WAITING_ON` until deps are `DONE`, or `FILE_OVERLAP` against active `CLAIMED` whitelists. Ready is computed from the graph — not stored twice.
 
 ---
 
@@ -45,9 +47,9 @@ Battle-tested in a multi-language desktop project (35+ tasks merged in a single 
 - **Chief Architect AI — Antigravity (Gemini)**:
   - Owns **prototyping, interaction design, and technical architecture**. Splits `READY` cards by `docs/ARCHITECT-SKILL.md` (one outcome per card, disjoint allowlists, `conflict` before dispatch);
   - Treats a parent spec as an optional prelude to dispatch: reuse the repo's own spec convention when one exists; otherwise follow `docs/SPEC-TEMPLATE.md`, or split `READY` tasks with no spec. When a spec exists, append the acceptance log after merge;
-  - Tracks goal-vs-reality deltas (`PROGRESS.json`), batch-reviews/merges `IN_REVIEW` waves, and resolves `FEEDBACK.md`.
+  - Tracks goal-vs-reality deltas (`PROGRESS.json`), batch-reviews/merges `IN_REVIEW` waves, and resolves `FEEDBACK.md`; run `agent-board ready` after dispatch to verify waves.
 - **Parallel Execution Workers — Cursor (2–4 parallel windows)**:
-  - Run `agent-board claim --agent <unique-name>` for an atomic next `READY` task → develop in isolated `git worktree`s with Red→Green TDD → pass repo gates → mark `IN_REVIEW` with Commit SHA → `claim` again.
+  - Run `agent-board claim --agent <unique-name>` for the next claimable task → develop in isolated `git worktree`s with Red→Green TDD → pass repo gates → mark `IN_REVIEW` with Commit SHA → `claim` again.
 
 ```text
 Antigravity (Gemini) dispatches READY ─▶ Cursor Workers atomic-claim + build in git worktrees
@@ -56,13 +58,6 @@ Antigravity (Gemini) dispatches READY ─▶ Cursor Workers atomic-claim + build
 ```
 
 ---
-
-## 0.2.0 · Dependency-aware ready queue (2026-12-04)
-
-- New `agent-board ready`: `CLAIMABLE` / `BLOCKED(deps|files)` / `WAVE0..N`
-- `depends:` accepts `A,B` / `A+B` / unique short-id suffixes; prose notes are ignored
-- `claim` returns `WAITING_ON` until deps are `DONE`, or `FILE_OVERLAP` vs active `CLAIMED` whitelists
-- Prior art: taskgraph / orbit / spool (derived ready); superpowers (do not parallelize file collisions)
 
 ## 1-Minute Quickstart
 
@@ -136,6 +131,10 @@ agent-board claim --agent Cursor-1 --json   # machine-readable for scripts / age
 Questions, ideas, and PRs are always welcome:
 - **GitHub Issues**: Open an issue in this repository
 - **Xiaohongshu (小红书)**: Search **`ruskacoffee`** to connect with the author
+
+## Changelog
+
+See [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 

@@ -23,7 +23,7 @@
 
 ## 它解决什么问题？
 
-当你尝试同时开 2~4 个 AI Coding Agent 加速开发时，通常会遇到 5 个痛点：
+当你尝试同时开 2~4 个 AI Coding Agent 加速开发时，通常会遇到这些痛点：
 
 1. **并行改同一文件 → 频繁合并冲突**：多个 Agent 不知道彼此改了哪里。
    - **解法**：每条任务声明 `Allowed Files`（文件白名单），派单前用 `agent-board conflict` 自动拦截重叠路径，配合 `git worktree` 物理隔离。
@@ -35,6 +35,8 @@
    - **解法**：`agent-board serve` 启动本地实时热更新 Web 监控页；Worker 踩坑统一写入 `FEEDBACK.md`，主 AI 每轮合入时闭环优化流程。
 5. **不同 AI 工具互不兼容**：想混用最强推理模型做架构 + 高性价比模型写代码，但各自生态封闭。
    - **解法**：只依赖 **Git + Markdown + Node 内置模块**，任何能读写文件和跑命令的 AI 都能直接接入。
+6. **任务有先后依赖，却一股脑标成 READY**：Worker 凭人话备注抢到未就绪的下游卡，或与进行中任务白名单撞车。
+   - **解法**：备注写机器可解析的 `depends:A+B`；`agent-board ready` 派生可领队列（`CLAIMABLE` / `BLOCKED` / `WAVE0..N`）；`claim` 在前置未 `DONE` 时返回 `WAITING_ON`，与已 `CLAIMED` 白名单重叠时返回 `FILE_OVERLAP`。就绪态由依赖算出，不另存第二套状态。
 
 ---
 
@@ -45,9 +47,9 @@
 - **主架构师 AI — Antigravity (Gemini)**：
   - 负责 **原型设计、交互规范、技术架构**；拆 `READY` 任务卡时按 `docs/ARCHITECT-SKILL.md`（一张卡一件事、白名单互斥、先 `conflict` 再派单）；
   - Spec 是拆任务的可选前置：仓库已有自己的规范就沿用；没有则按 `docs/SPEC-TEMPLATE.md` 写，也可以不写 Spec 直接拆 `READY`。写了的话，合入后只追加验收记录；
-  - 把控各维度目标与现状偏差（维护 `PROGRESS.json`），每攒一批 `IN_REVIEW` 统一审查合入并处理 `FEEDBACK.md`。
+  - 把控各维度目标与现状偏差（维护 `PROGRESS.json`），每攒一批 `IN_REVIEW` 统一审查合入并处理 `FEEDBACK.md`；拆完可跑 `agent-board ready` 核对波次。
 - **并行执行 Worker — Cursor（可开 2~4 个窗口）**：
-  - 每个窗口用 `agent-board claim --agent <唯一名>` 原子抢下一单 `READY` → 在独立 `git worktree` 中先红后绿写代码 → 跑通仓库总门禁 → 提交并回填 `IN_REVIEW` → 再 `claim` 领下一单。
+  - 每个窗口用 `agent-board claim --agent <唯一名>` 原子抢下一单可领任务 → 在独立 `git worktree` 中先红后绿写代码 → 跑通仓库总门禁 → 提交并回填 `IN_REVIEW` → 再 `claim` 领下一单。
 
 ```text
 Antigravity (Gemini) 拆单 (READY) ─▶ Cursor Workers 用 claim 原子抢单 + worktree 隔离执行
@@ -56,13 +58,6 @@ Antigravity (Gemini) 拆单 (READY) ─▶ Cursor Workers 用 claim 原子抢单
 ```
 
 ---
-
-## 0.2.0 · 拓扑依赖就绪队列（2026-12-04）
-
-- 新增 `agent-board ready`：输出 `CLAIMABLE` / `BLOCKED(deps|files)` / `WAVE0..N`
-- `depends:` 支持 `A,B` / `A+B` / 短 id 唯一后缀解析；人话备注不再被当成依赖
-- `claim` 在前置未 `DONE` 时返回 `WAITING_ON`；与已 `CLAIMED` 白名单撞车返回 `FILE_OVERLAP`
-- Prior art：taskgraph / orbit / spool（派生 ready）；superpowers（文件冲突勿并行）
 
 ## 1 分钟快速上手
 
@@ -161,6 +156,10 @@ agent-board claim --agent Cursor-1 --json   # 便于脚本 / Agent 直接解析
 欢迎任何建议、踩坑反馈或 PR：
 - **GitHub Issues**：直接在本仓库提交 Issue
 - **小红书**：搜索 **`ruskacoffee`** 联系作者交流多 AI 协作实践
+
+## Changelog
+
+见 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ## License
 
