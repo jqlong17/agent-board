@@ -64,7 +64,30 @@ export function renderDashboardHtml() {
   th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: #fafafa; white-space: nowrap; }
   td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
   tr:last-child td { border-bottom: none; }
-  tr:hover td { background: #fafbfd; }
+  tbody tr.clickable { cursor: pointer; }
+  tbody tr.clickable:hover td { background: #f3f6fc; }
+  .task-link { color: var(--accent); text-decoration: none; }
+  .detail-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; background: #fafafa; }
+  .back-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 550; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .back-btn:hover { background: #f3f4f6; }
+  .detail-meta { display: flex; gap: 14px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--muted); background: #fcfcfd; }
+  .detail-meta b { color: var(--text); font-weight: 600; }
+  .md-body { padding: 22px 26px 32px; line-height: 1.7; font-size: 14px; color: #1f2937; }
+  .md-body h1 { font-size: 21px; margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .md-body h2 { font-size: 16.5px; margin: 22px 0 10px; }
+  .md-body h3 { font-size: 14.5px; margin: 16px 0 8px; }
+  .md-body p { margin: 0 0 10px; }
+  .md-body ul, .md-body ol { margin: 0 0 12px; padding-left: 22px; }
+  .md-body li { margin-bottom: 5px; }
+  .md-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: #f3f4f6; padding: 1px 5px; border-radius: 4px; color: #111827; }
+  .md-body pre.md-pre { background: #0f172a; color: #e2e8f0; padding: 14px 16px; border-radius: 10px; overflow-x: auto; margin: 12px 0; }
+  .md-body pre.md-pre code { background: transparent; color: inherit; padding: 0; font-size: 12.5px; }
+  .md-body blockquote { margin: 10px 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: #f8fafc; color: #475569; border-radius: 0 8px 8px 0; }
+  .md-body hr { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+  .md-table-wrap { overflow-x: auto; margin: 12px 0; }
+  .md-table { width: 100%; border-collapse: collapse; font-size: 13px; border: 1px solid var(--border); }
+  .md-table th, .md-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+  .md-table th { background: #f9fafb; font-weight: 600; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .short { font-weight: 550; max-width: 210px; }
   .obj { color: #374151; max-width: 320px; line-height: 1.4; }
@@ -187,10 +210,21 @@ export function renderDashboardHtml() {
       </div>
     </section>
   </div>
+
+  <div id="viewDetail" class="hidden">
+    <section class="card">
+      <div class="detail-bar">
+        <button class="back-btn" id="backToListBtn">← 返回任务列表</button>
+        <div id="detailTitleWrap" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"></div>
+      </div>
+      <div class="detail-meta" id="detailMeta"></div>
+      <article class="md-body" id="detailBody">加载中...</article>
+    </section>
+  </div>
 </div>
 <script>
 const STATUS_LABEL = { CLAIMED: '运行中', IN_REVIEW: '待审查', READY: '待领取', DONE: '已完成' };
-const state = { data: null, view: 'tasks', filter: 'ALL', query: '', page: 1, pageSize: 10 };
+const state = { data: null, view: 'tasks', detailId: null, detail: null, filter: 'ALL', query: '', page: 1, pageSize: 10 };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtTime = (ms) => {
@@ -244,6 +278,8 @@ function render() {
   renderProgress(progress);
   document.getElementById('viewTasks').classList.toggle('hidden', state.view !== 'tasks');
   document.getElementById('viewProgress').classList.toggle('hidden', state.view !== 'progress');
+  document.getElementById('viewDetail').classList.toggle('hidden', state.view !== 'detail');
+  document.getElementById('viewNav').classList.toggle('hidden', state.view === 'detail');
   document.querySelectorAll('#viewNav .vtab').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
   document.getElementById('kpiRun').textContent = summary.runningToday;
   document.getElementById('kpiRev').textContent = summary.inReviewCount;
@@ -286,8 +322,8 @@ function render() {
   } else {
     tbody.innerHTML = slice.map((t) => {
       const dur = t.status === 'CLAIMED' && t.claimedAt ? (now - t.claimedAt) : t.durationMs;
-      return '<tr>' +
-        '<td class="mono">' + esc(t.id) + '</td>' +
+      return '<tr class="clickable" data-task-id="' + esc(t.id) + '">' +
+        '<td class="mono"><span class="task-link">' + esc(t.id) + '</span></td>' +
         '<td class="short">' + esc(t.shortName) + '</td>' +
         '<td class="obj">' + esc(t.objective) + '</td>' +
         '<td>' + esc(t.agent) + '</td>' +
@@ -304,6 +340,62 @@ function render() {
   document.getElementById('prevBtn').disabled = state.page <= 1;
   document.getElementById('nextBtn').disabled = state.page >= totalPages;
 }
+
+async function openTaskDetail(taskId, pushHash = true) {
+  state.detailId = taskId;
+  state.view = 'detail';
+  if (pushHash) location.hash = 'task/' + encodeURIComponent(taskId);
+  document.getElementById('detailTitleWrap').innerHTML = '<span class="mono">' + esc(taskId) + '</span>';
+  document.getElementById('detailMeta').innerHTML = '<span>加载中...</span>';
+  document.getElementById('detailBody').innerHTML = '<p>正在加载任务卡内容...</p>';
+  render();
+  try {
+    const r = await fetch('/api/task?id=' + encodeURIComponent(taskId));
+    if (!r.ok) {
+      document.getElementById('detailBody').innerHTML = '<p>未找到该任务卡详情。</p>';
+      return;
+    }
+    const d = await r.json();
+    state.detail = d;
+    const t = d.task;
+    const badgeClass = 'st-' + esc(t.status);
+    const badgeText = STATUS_LABEL[t.status] || t.status;
+    document.getElementById('detailTitleWrap').innerHTML =
+      '<span class="mono">' + esc(t.id) + '</span>' +
+      '<span class="badge ' + badgeClass + '">' + esc(badgeText) + '</span>' +
+      '<span class="short">' + esc(t.shortName) + '</span>';
+    document.getElementById('detailMeta').innerHTML =
+      '<span>执行 Agent：<b>' + esc(t.agent) + '</b></span>' +
+      '<span>分支：<b>' + esc(t.branch || '—') + '</b></span>' +
+      '<span>领取：<b>' + fmtTime(t.claimedAt) + '</b></span>' +
+      '<span>完成：<b>' + fmtTime(t.completedAt) + '</b></span>' +
+      '<span>总耗时：<b>' + fmtDur(t.durationMs) + '</b></span>' +
+      (d.cardRelPath ? '<span>任务卡：<code>' + esc(d.cardRelPath) + '</code></span>' : '');
+    document.getElementById('detailBody').innerHTML = d.html;
+  } catch {
+    document.getElementById('detailBody').innerHTML = '<p>加载任务详情失败，请稍后重试。</p>';
+  }
+}
+
+function closeTaskDetail(pushHash = true) {
+  state.detailId = null;
+  state.detail = null;
+  state.view = 'tasks';
+  if (pushHash && location.hash) history.pushState(null, '', location.pathname + location.search);
+  render();
+}
+
+document.getElementById('tbody').addEventListener('click', (e) => {
+  const row = e.target.closest('tr[data-task-id]');
+  if (!row) return;
+  openTaskDetail(row.dataset.taskId);
+});
+document.getElementById('backToListBtn').addEventListener('click', () => closeTaskDetail(true));
+window.addEventListener('hashchange', () => {
+  const m = location.hash.match(/^#task\/(.+)$/);
+  if (m) openTaskDetail(decodeURIComponent(m[1]), false);
+  else if (state.view === 'detail') closeTaskDetail(false);
+});
 
 document.getElementById('viewNav').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-view]');

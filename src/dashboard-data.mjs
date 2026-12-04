@@ -83,14 +83,15 @@ function readCardMeta(boardDir, cardFile) {
   }
 
   let objective = '';
-  const objSection = text.match(/##\s*(?:目标|目标与契约|Objective)[^\n]*\n([\s\S]*?)(\n##\s|$)/i);
+  const objSection = text.match(/##\s*(?:\d+\.\s*)?(?:任务目标|目标与契约|目标|问题背景|问题与根因|Objective)[^\n]*\n([\s\S]*?)(\n##\s|$)/i);
   if (objSection) {
-    const firstBullet = objSection[1]
+    const cleanLines = objSection[1]
       .split(/\r?\n/)
       .map((l) => l.trim())
-      .find((l) => /^[-*\d.]/.test(l) && l.length > 4);
-    if (firstBullet) {
-      objective = firstBullet
+      .filter((l) => l.length > 3 && !l.startsWith('```') && !l.startsWith('|'));
+    const firstLine = cleanLines.find((l) => /^[-*\d.]/.test(l)) ?? cleanLines[0];
+    if (firstLine) {
+      objective = firstLine
         .replace(/^[-*]\s+/, '')
         .replace(/^\d+\.\s+/, '')
         .replace(/\*\*/g, '')
@@ -174,7 +175,7 @@ export function buildDashboardSnapshot({
     }
 
     const shortName = meta.shortName || row.id;
-    const objective = row.note || meta.objective || '—';
+    const objective = meta.objective || row.note || '—';
     const waitingOn = row.status === 'READY' ? unmetDependencies(row, parsed.rows) : [];
 
     return {
@@ -182,10 +183,13 @@ export function buildDashboardSnapshot({
       id: row.id,
       shortName,
       objective,
+      note: row.note,
+      hasCard: Boolean(cardFile && meta.cardMtimeMs),
       agent,
       status: row.status,
       waitingOn,
       branch: row.branch,
+      allowedFiles: row.allowedFiles,
       claimedAt,
       completedAt: completedMs,
       durationMs,
@@ -222,4 +226,26 @@ export function buildDashboardSnapshot({
     },
     tasks
   };
+}
+
+export function readTaskDetail({ repoRoot, boardPath = 'spec/tasks/BOARD.md', taskId }) {
+  const snap = buildDashboardSnapshot({ repoRoot, boardPath });
+  const task = snap.tasks.find((t) => t.id === taskId);
+  if (!task) return null;
+
+  const absBoard = path.resolve(repoRoot, boardPath);
+  const boardDir = path.dirname(absBoard);
+  const parsed = parseBoard(fs.existsSync(absBoard) ? fs.readFileSync(absBoard, 'utf8') : '');
+  const row = parsed.rows.find((r) => r.id === taskId);
+  const cardFile = parseCardLink(row?.card);
+  let markdown = '';
+  let cardRelPath = null;
+  if (cardFile) {
+    const full = path.resolve(boardDir, cardFile);
+    if (full.startsWith(boardDir + path.sep) && fs.existsSync(full)) {
+      markdown = fs.readFileSync(full, 'utf8');
+      cardRelPath = path.relative(repoRoot, full);
+    }
+  }
+  return { task, cardRelPath, markdown };
 }

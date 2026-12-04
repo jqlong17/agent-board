@@ -4,9 +4,10 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { buildDashboardSnapshot } from './dashboard-data.mjs';
+import { buildDashboardSnapshot, readTaskDetail } from './dashboard-data.mjs';
 import { loadProgressSpec } from './dashboard-progress.mjs';
 import { renderDashboardHtml } from './dashboard-ui.mjs';
+import { renderMarkdown } from './markdown-render.mjs';
 
 export function createDashboardServer({ repoRoot, boardPath = 'spec/tasks/BOARD.md' }) {
   const absBoard = path.resolve(repoRoot, boardPath);
@@ -59,6 +60,23 @@ export function createDashboardServer({ repoRoot, boardPath = 'spec/tasks/BOARD.
     if (url.pathname === '/api/board') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(getSnapshot()));
+      return;
+    }
+    if (url.pathname === '/api/task') {
+      const taskId = url.searchParams.get('id') || '';
+      const detail = readTaskDetail({ repoRoot, boardPath, taskId });
+      if (!detail) {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'task not found' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({
+        task: detail.task,
+        cardRelPath: detail.cardRelPath,
+        markdown: detail.markdown,
+        html: detail.markdown ? renderMarkdown(detail.markdown) : '<p>该任务暂无对应的 Markdown 任务卡文件。</p>'
+      }));
       return;
     }
     if (url.pathname === '/events') {
