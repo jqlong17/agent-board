@@ -3,6 +3,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   appendFeedbackRow,
   formatBoardSummary,
@@ -55,7 +56,13 @@ const DEFAULT_WORKER_SKILL = `# WORKER-SKILL
 1. Claim the first READY task whose Allowed Files do not conflict.
 2. Keep edits inside Allowed Files; do not weaken red tests.
 3. Run verify, commit on the task branch, mark IN_REVIEW with SHA.
+4. Do not author or rewrite the parent spec. Stop and hand contract changes to the architect.
 `;
+
+function loadSpecTemplate() {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  return fs.readFileSync(path.join(here, '../docs/SPEC-TEMPLATE.md'), 'utf8');
+}
 
 function writeOut(stream, text) {
   const s = String(text);
@@ -111,6 +118,7 @@ async function cmdInit(flags, cwd, stdout) {
   writeIfMissing(path.join(root, 'BOARD.md'), DEFAULT_BOARD, force);
   writeIfMissing(path.join(root, 'FEEDBACK.md'), DEFAULT_FEEDBACK, force);
   writeIfMissing(path.join(root, 'WORKER-SKILL.md'), DEFAULT_WORKER_SKILL, force);
+  writeIfMissing(path.join(root, 'SPEC-TEMPLATE.md'), loadSpecTemplate(), force);
   writeIfMissing(
     path.join(root, '.agent-board', 'config.json'),
     `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`,

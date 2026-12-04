@@ -44,7 +44,7 @@
 
 - **主架构师 AI — Antigravity (Gemini)**：
   - 负责 **原型设计、交互规范、技术架构、拆解无冲突 `READY` 任务卡**；
-  - 每一波派单前先写好父 Spec（`spec/YYYY-MM-DD-HHMM-*.md`，至少 `In Review`），任务卡填上「所属父 Spec」；合入后把 SHA、实际范围和未完成项追加进父 Spec 验收记录，已有记录只追加不改写；
+  - Spec 是拆任务的可选前置：仓库已有自己的规范就沿用；没有则按 `docs/SPEC-TEMPLATE.md` 写，也可以不写 Spec 直接拆 `READY`。写了的话，合入后只追加验收记录；
   - 把控各维度目标与现状偏差（维护 `PROGRESS.json`），每攒一批 `IN_REVIEW` 统一审查合入并处理 `FEEDBACK.md`。
 - **并行执行 Worker — Cursor（可开 2~4 个窗口）**：
   - 每个窗口用 `agent-board claim --agent <唯一名>` 原子抢下一单 `READY` → 在独立 `git worktree` 中先红后绿写代码 → 跑通仓库总门禁 → 提交并回填 `IN_REVIEW` → 再 `claim` 领下一单。
@@ -62,7 +62,7 @@ Antigravity (Gemini) 拆单 (READY) ─▶ Cursor Workers 用 claim 原子抢单
 需要 Node.js ≥ 18（**零第三方依赖**，无需 `npm install`）：
 
 ```bash
-# 1. 在你的 Git 仓库初始化看板、反馈簿与 Worker 规程
+# 1. 在你的 Git 仓库初始化看板、反馈簿、Worker 规程，以及可选的 Spec 模版
 npx agent-board init
 
 # 2. 启动实时热更新监控页（默认 http://127.0.0.1:4310）
@@ -81,10 +81,10 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 ## 如何让你的 AI 直接用起来？（可直接复制的提示词）
 
 ### 给「主架构师 AI」（如 Antigravity / Claude / GPT）
-> 你是本项目的总架构师，负责维护父 Spec、`spec/tasks/BOARD.md`、`spec/tasks/FEEDBACK.md` 与 `spec/tasks/PROGRESS.json`。Worker 不写父 Spec。
-> 1. 派单前先有一份父 Spec（`spec/YYYY-MM-DD-HHMM-*.md`，状态至少 `In Review`）。没有父 Spec 不要发 `READY` 任务卡。每张任务卡必须填写「所属父 Spec」。
+> 你是本项目的总架构师，负责 `spec/tasks/BOARD.md`、`spec/tasks/FEEDBACK.md`、`spec/tasks/PROGRESS.json`，以及在需要时维护父 Spec。Worker 不写 Spec。
+> 1. Spec 是拆任务的可选前置，不是门禁。仓库已有自己的 Spec 规范就沿用，不要改用 agent-board 的模版。没有规范时，可以按 `SPEC-TEMPLATE.md` 写成 `spec/YYYY-MM-DD-HHMM-*.md`（`agent-board init` 只在该文件缺失时放一份；原文在 agent-board 的 `docs/SPEC-TEMPLATE.md`），状态至少 `In Review` 再派单，并在任务卡填写「所属父 Spec」。你也可以不写 Spec，直接拆 `READY` 任务。
 > 2. 拆解任务时，先运行 `agent-board conflict --files <候选文件列表>` 确认与现有 `READY`/`CLAIMED` 任务白名单无重叠，再写入 `BOARD.md`（状态 `READY`）并建好分支。
-> 3. 每轮巡检运行 `agent-board check` 获取紧凑摘要，批量审查合入 `IN_REVIEW` 分支、关闭 `OPEN` 反馈，并更新 `PROGRESS.json`。合入后把 Commit SHA、实际改动范围和未完成项追加到父 Spec 验收记录；已写过的记录只追加、不改写。
+> 3. 每轮巡检运行 `agent-board check` 获取紧凑摘要，批量审查合入 `IN_REVIEW` 分支、关闭 `OPEN` 反馈，并更新 `PROGRESS.json`。若本轮有父 Spec，合入后把 Commit SHA、实际改动范围和未完成项追加到验收记录；已写过的记录只追加、不改写。
 
 ### 给「执行 Worker AI」（如 Cursor / Codex / Claude Code）
 > 请阅读 `BOARD.md` 与 `WORKER-SKILL.md`，按顺序自主循环执行：
@@ -98,7 +98,7 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 
 | 命令 | 说明 |
 | --- | --- |
-| `agent-board init [--dir <path>] [--force]` | 初始化 `.agent-board/config.json`、`BOARD.md`、`FEEDBACK.md`、`WORKER-SKILL.md` |
+| `agent-board init [--dir <path>] [--force]` | 初始化 `.agent-board/config.json`、`BOARD.md`、`FEEDBACK.md`、`WORKER-SKILL.md`，并在缺失时放入可选的 `SPEC-TEMPLATE.md`（已有文件不覆盖） |
 | `agent-board check [--board <path>] [--feedback <path>] [--json]` | 输出极简状态计数、`IN_REVIEW` 列表与 `OPEN` 反馈（省 Token） |
 | `agent-board conflict --files <a,b> [--board <path>]` | 检测新任务白名单是否与活跃任务重叠（支持目录前缀与 `{a,b}` 展开） |
 | `agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]` | **OS 级原子抢单**：互斥锁串行化并发领单，改写 `READY→CLAIMED` 并写 `events.jsonl`；无单时输出 `NO_READY_TASKS` |
