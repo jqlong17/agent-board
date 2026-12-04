@@ -110,12 +110,14 @@ test('init creates scaffold without overwriting unless --force', async () => {
   const feedback = path.join(dir, 'FEEDBACK.md');
   const skill = path.join(dir, 'WORKER-SKILL.md');
   const specTemplate = path.join(dir, 'SPEC-TEMPLATE.md');
+  const architectSkill = path.join(dir, 'ARCHITECT-SKILL.md');
   const cfg = path.join(dir, '.agent-board', 'config.json');
   assert.ok(fs.existsSync(board));
   assert.ok(fs.existsSync(feedback));
   assert.ok(fs.existsSync(skill));
   assert.ok(fs.existsSync(cfg));
   assert.match(fs.readFileSync(specTemplate, 'utf8'), /可选/);
+  assert.match(fs.readFileSync(architectSkill, 'utf8'), /Allowed Files/);
   const config = JSON.parse(fs.readFileSync(cfg, 'utf8'));
   assert.ok(config.hooks);
   assert.equal(typeof config.hooks.preDispatch, 'string');
@@ -124,6 +126,7 @@ test('init creates scaffold without overwriting unless --force', async () => {
 
   fs.writeFileSync(board, 'KEEP', 'utf8');
   fs.writeFileSync(specTemplate, 'OWN-SPEC', 'utf8');
+  fs.writeFileSync(architectSkill, 'OWN-SKILL', 'utf8');
   const io2 = captureIo();
   const code2 = await runCli(['node', 'agent-board', 'init', '--dir', dir], {
     cwd: process.cwd(),
@@ -133,6 +136,7 @@ test('init creates scaffold without overwriting unless --force', async () => {
   assert.equal(code2, 0);
   assert.equal(fs.readFileSync(board, 'utf8'), 'KEEP');
   assert.equal(fs.readFileSync(specTemplate, 'utf8'), 'OWN-SPEC');
+  assert.equal(fs.readFileSync(architectSkill, 'utf8'), 'OWN-SKILL');
 
   const io3 = captureIo();
   const code3 = await runCli(['node', 'agent-board', 'init', '--dir', dir, '--force'], {
