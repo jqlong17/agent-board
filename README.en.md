@@ -43,7 +43,7 @@ Running 2–4 AI coding agents in parallel usually hits five walls:
 Battle-tested in a multi-language desktop project (35+ tasks merged in a single day, 0 merge conflicts, 100% CI gate pass rate):
 
 - **Chief Architect AI — Antigravity (Gemini)**:
-  - Owns **prototyping, interaction design, technical architecture, and disjoint `READY` task dispatch**;
+  - Owns **prototyping, interaction design, and technical architecture**. Splits `READY` cards by `docs/ARCHITECT-SKILL.md` (one outcome per card, disjoint allowlists, `conflict` before dispatch);
   - Treats a parent spec as an optional prelude to dispatch: reuse the repo's own spec convention when one exists; otherwise follow `docs/SPEC-TEMPLATE.md`, or split `READY` tasks with no spec. When a spec exists, append the acceptance log after merge;
   - Tracks goal-vs-reality deltas (`PROGRESS.json`), batch-reviews/merges `IN_REVIEW` waves, and resolves `FEEDBACK.md`.
 - **Parallel Execution Workers — Cursor (2–4 parallel windows)**:
@@ -62,7 +62,7 @@ Antigravity (Gemini) dispatches READY ─▶ Cursor Workers atomic-claim + build
 Requires Node.js ≥ 18 (**zero external dependencies**):
 
 ```bash
-# 1. Initialize the board, feedback log, worker skill, config, and optional spec template
+# 1. Initialize the board, feedback log, worker and architect skills, config, and optional spec template
 npx agent-board init
 
 # 2. Launch the live hot-reloading dashboard (default http://127.0.0.1:4310)
@@ -81,9 +81,9 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 ## Copy-Paste Prompts for Your AI Agents
 
 ### For Your Chief Architect AI (e.g., Antigravity / Claude / GPT)
-> You are the Chief Architect maintaining `spec/tasks/BOARD.md`, `spec/tasks/FEEDBACK.md`, `spec/tasks/PROGRESS.json`, and a parent spec only when you choose to write one. Workers do not write specs.
-> 1. A spec is an optional prelude to task splitting, not a gate. If the repository already has its own spec convention, follow that and do not switch to agent-board's template. If it has none, you may copy `SPEC-TEMPLATE.md` to `spec/YYYY-MM-DD-HHMM-*.md` (`agent-board init` writes that file only when it is missing; the source is `docs/SPEC-TEMPLATE.md` in this package), reach at least `In Review`, and name it on each task card. You may also dispatch `READY` tasks with no spec.
-> 2. Before dispatching a task, run `agent-board conflict --files <paths>` to guarantee disjoint `Allowed Files` against active `READY`/`CLAIMED` tasks, then add the `READY` row and create its branch.
+> You are the Chief Architect. Read `ARCHITECT-SKILL.md` and follow it when splitting work and merging (`agent-board init` writes that file only when it is missing; the source is `docs/ARCHITECT-SKILL.md` in this package). You maintain `spec/tasks/BOARD.md`, `spec/tasks/FEEDBACK.md`, `spec/tasks/PROGRESS.json`, and a parent spec only when you choose to write one. Workers do not write specs.
+> 1. A spec is an optional prelude to task splitting, not a gate. If the repository already has its own spec convention, follow that. If it has none, you may copy `SPEC-TEMPLATE.md` to `spec/YYYY-MM-DD-HHMM-*.md` and reach at least `In Review` before dispatch. You may also dispatch `READY` tasks with no spec.
+> 2. One card, one outcome, disjoint `Allowed Files`. Run `agent-board conflict --files <paths>` first, then add the `READY` row and create its branch.
 > 3. Run `agent-board check` each wave for a compact summary, batch-merge `IN_REVIEW` branches, resolve `OPEN` feedback, and update `PROGRESS.json`. If this wave has a parent spec, append the commit SHA, actual scope, and leftovers to its acceptance log. Append only; do not rewrite existing entries.
 
 ### For Your Worker Agents (e.g., Cursor / Codex / Claude Code)
@@ -98,7 +98,7 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 
 | Command | Description |
 | --- | --- |
-| `agent-board init [--dir <path>] [--force]` | Scaffold `.agent-board/config.json`, `BOARD.md`, `FEEDBACK.md`, `WORKER-SKILL.md`, and `SPEC-TEMPLATE.md` when that file is absent (existing files are kept) |
+| `agent-board init [--dir <path>] [--force]` | Scaffold `.agent-board/config.json`, `BOARD.md`, `FEEDBACK.md`, `WORKER-SKILL.md`, `ARCHITECT-SKILL.md`, and `SPEC-TEMPLATE.md` when that file is absent (existing files are kept) |
 | `agent-board check [--board <path>] [--feedback <path>] [--json]` | Print compact token-saving status counts, `IN_REVIEW` list, and `OPEN` feedback |
 | `agent-board conflict --files <a,b> [--board <path>]` | Check `Allowed Files` overlap against active tasks (supports dir prefixes & `{a,b}` braces) |
 | `agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]` | **OS-level atomic claim**: mutex-serializes concurrent workers, flips `READY→CLAIMED`, appends `events.jsonl`; prints `NO_READY_TASKS` when empty |

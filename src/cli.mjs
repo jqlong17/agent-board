@@ -59,9 +59,9 @@ const DEFAULT_WORKER_SKILL = `# WORKER-SKILL
 4. Do not author or rewrite the parent spec. Stop and hand contract changes to the architect.
 `;
 
-function loadSpecTemplate() {
+function loadPackDoc(name) {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  return fs.readFileSync(path.join(here, '../docs/SPEC-TEMPLATE.md'), 'utf8');
+  return fs.readFileSync(path.join(here, '../docs', name), 'utf8');
 }
 
 function writeOut(stream, text) {
@@ -118,7 +118,8 @@ async function cmdInit(flags, cwd, stdout) {
   writeIfMissing(path.join(root, 'BOARD.md'), DEFAULT_BOARD, force);
   writeIfMissing(path.join(root, 'FEEDBACK.md'), DEFAULT_FEEDBACK, force);
   writeIfMissing(path.join(root, 'WORKER-SKILL.md'), DEFAULT_WORKER_SKILL, force);
-  writeIfMissing(path.join(root, 'SPEC-TEMPLATE.md'), loadSpecTemplate(), force);
+  writeIfMissing(path.join(root, 'ARCHITECT-SKILL.md'), loadPackDoc('ARCHITECT-SKILL.md'), force);
+  writeIfMissing(path.join(root, 'SPEC-TEMPLATE.md'), loadPackDoc('SPEC-TEMPLATE.md'), force);
   writeIfMissing(
     path.join(root, '.agent-board', 'config.json'),
     `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`,
