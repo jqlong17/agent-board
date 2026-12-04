@@ -43,7 +43,47 @@ test('help exits 0 with usage', async () => {
     stderr: io.stderr
   });
   assert.equal(code, 0);
-  assert.match(io.out(), /init|check|conflict|feedback/i);
+  assert.match(io.out(), /init|check|conflict|feedback|serve/i);
+});
+
+test('serve rejects invalid port with exit 2', async () => {
+  const io = captureIo();
+  const code = await runCli(['node', 'agent-board', 'serve', '--port', 'nope'], {
+    cwd: process.cwd(),
+    stdout: io.stdout,
+    stderr: io.stderr
+  });
+  assert.equal(code, 2);
+  assert.match(io.err(), /invalid port/i);
+});
+
+test('serve --port 0 starts and answers GET /api/board then closes', async () => {
+  const dir = tmpDir();
+  const boardPath = path.join(dir, 'BOARD.md');
+  fs.writeFileSync(boardPath, SAMPLE_BOARD, 'utf8');
+  const io = captureIo();
+  let hit = false;
+  const code = await runCli(
+    ['node', 'agent-board', 'serve', '--port', '0', '--board', 'BOARD.md', '--host', '127.0.0.1'],
+    {
+      cwd: dir,
+      stdout: io.stdout,
+      stderr: io.stderr,
+      async onServerReady(server) {
+        const addr = server.address();
+        assert.ok(addr && typeof addr === 'object');
+        const url = `http://127.0.0.1:${addr.port}/api/board`;
+        const res = await fetch(url);
+        assert.equal(res.status, 200);
+        const body = await res.json();
+        assert.ok(body);
+        hit = true;
+      }
+    }
+  );
+  assert.equal(code, 0);
+  assert.equal(hit, true);
+  assert.match(io.out(), /http:\/\/127\.0\.0\.1:\d+/);
 });
 
 test('unknown command exits 2', async () => {

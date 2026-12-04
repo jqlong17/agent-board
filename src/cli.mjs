@@ -18,6 +18,7 @@ Usage:
   agent-board check [--board <path>] [--feedback <path>] [--json]
   agent-board conflict --files <a,b> [--board <path>]
   agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg> [--suggest <text>] [--feedback <path>]
+  agent-board serve [--port <4310>] [--host <127.0.0.1>] [--board <path>]
   agent-board --help | -h
 `;
 
@@ -209,11 +210,37 @@ async function cmdFeedback(flags, cwd, stdout, stderr) {
   return 0;
 }
 
-/**
- * @param {string[]} argv
- * @param {{ cwd?: string, stdout?: { write: Function }, stderr?: { write: Function } }} [io]
- * @returns {Promise<number>}
- */
+async function cmdServe(flags, cwd, stdout, stderr, io) {
+  const host = flags.host && flags.host !== true ? String(flags.host) : '127.0.0.1';
+  const portRaw = flags.port === undefined || flags.port === true ? '4310' : String(flags.port);
+  const port = Number(portRaw);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    writeOut(stderr, `invalid port: ${portRaw}`);
+    return 2;
+  }
+  const boardPath = flags.board && flags.board !== true ? String(flags.board) : 'spec/tasks/BOARD.md';
+  const createServer =
+    io.createDashboardServer ??
+    (await import('./dashboard-server.mjs')).createDashboardServer;
+  const server = createServer({ repoRoot: cwd, boardPath });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      const addr = server.address();
+      writeOut(stdout, `http://${host}:${addr && typeof addr === 'object' ? addr.port : port}`);
+      resolve();
+    });
+  });
+  if (typeof io.onServerReady === 'function') {
+    try { await io.onServerReady(server); }
+    finally { await new Promise((r) => server.close(() => r())); }
+    return 0;
+  }
+  await new Promise((resolve) => server.on('close', resolve));
+  return 0;
+}
+
+/** @param {string[]} argv @param {object} [io] @returns {Promise<number>} */
 export async function runCli(argv, io = {}) {
   const cwd = io.cwd ?? process.cwd();
   const stdout = io.stdout ?? process.stdout;
@@ -239,6 +266,8 @@ export async function runCli(argv, io = {}) {
       return cmdConflict(flags, cwd, stdout, stderr);
     case 'feedback':
       return cmdFeedback(flags, cwd, stdout, stderr);
+    case 'serve':
+      return cmdServe(flags, cwd, stdout, stderr, io);
     default:
       writeOut(stderr, `unknown command: ${command}`);
       return 2;
