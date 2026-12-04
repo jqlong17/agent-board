@@ -1,16 +1,31 @@
 {
   "name": "agent-board",
   "version": "0.1.0",
-  "private": true,
+  "description": "Zero-dependency, Git-native multi-agent task board CLI & live SSE monitoring dashboard.",
   "type": "module",
-  "description": "Zero-dependency BOARD/FEEDBACK parser and Allowed-Files conflict detector",
+  "license": "MIT",
   "bin": {
     "agent-board": "./bin/agent-board.mjs"
   },
-  "scripts": {
-    "test": "node --test test/*.test.mjs"
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jqlong17/agent-board.git"
   },
+  "keywords": [
+    "ai-agents",
+    "multi-agent",
+    "cursor",
+    "antigravity",
+    "gemini",
+    "kanban",
+    "git-worktree",
+    "cli"
+  ],
   "engines": {
-    "node": ">=22"
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "serve": "node src/dashboard-server.mjs"
   }
 }

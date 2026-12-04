@@ -1,0 +1,113 @@
+# Agent Board
+
+**[中文](README.md) | [English](README.en.md)**
+
+> **Zero-dependency, Git-native, token-efficient multi-agent task board & live monitoring dashboard.**
+> Vendor-agnostic by design — orchestrate **Antigravity (Gemini), Cursor, Claude Code, Codex, and Aider** in parallel inside one Git repository with zero merge conflicts.
+
+---
+
+## Live Dashboard Preview (Mock Demo Data)
+
+### 1. Real-Time Task List (`agent-board serve`)
+Displays an optional overall progress bar + 4 live daily KPI cards (**Running Today / In Review / Ready / Done Today**) and a paginated task table with live ticking elapsed timers (powered by SSE + `fs.watch`, zero manual refresh):
+
+![Live Task Board Dashboard](docs/screenshots/dashboard-tasks.png)
+
+### 2. Multi-Track Goal vs. Reality Comparison (Optional `PROGRESS.json`)
+Switch to the comparison tab to inspect per-track completion bars, target definitions, current status, and remaining gaps across Architecture, UI, Interaction, and Data/Contracts. If your repo has no `PROGRESS.json`, this bar and tab stay cleanly hidden:
+
+![Goal vs Progress Comparison](docs/screenshots/dashboard-progress.png)
+
+---
+
+## What Problems Does It Solve?
+
+Running 2–4 AI coding agents in parallel usually hits four walls:
+
+1. **Merge Conflicts Everywhere** — agents unknowingly edit the same files.
+   - **Solution**: Every task declares an `Allowed Files` whitelist. `agent-board conflict` blocks overlapping dispatches before work starts, paired with `git worktree` isolation.
+2. **Token Burn on Mechanical Checks** — the orchestrator AI wastes thousands of tokens re-reading full boards and verbose test logs every wave.
+   - **Solution**: `agent-board check` prints a compact ~100-token summary of counts, `IN_REVIEW` tasks, and `OPEN` feedback.
+3. **Opaque Progress & Repeated Friction** — hard to know what is running, how long it took, or what tripped workers up.
+   - **Solution**: `agent-board serve` gives a live local web dashboard; workers log friction into `FEEDBACK.md` so the orchestrator continuously improves scripts and templates.
+4. **Framework / SDK Lock-In** — mixing models across different IDEs and CLIs is painful.
+   - **Solution**: Pure **Git + Markdown + Node.js built-ins** (zero third-party dependencies). Any agent that can read files and run shell commands works out of the box.
+
+---
+
+## Author's Best Practice: Antigravity (Gemini) + Cursor
+
+Battle-tested in a multi-language desktop project (35+ tasks merged in a single day, 0 merge conflicts, 100% CI gate pass rate):
+
+- **Chief Architect AI — Antigravity (Gemini)**:
+  - Owns **prototyping, interaction design, technical architecture, and disjoint `READY` task dispatch**;
+  - Tracks goal-vs-reality deltas (`PROGRESS.json`), batch-reviews/merges `IN_REVIEW` waves, and resolves `FEEDBACK.md`.
+- **Parallel Execution Workers — Cursor (2–4 parallel windows)**:
+  - Self-serve `READY` tasks from `BOARD.md` → develop in isolated `git worktree`s with Red→Green TDD → pass repo gates → mark `IN_REVIEW` with Commit SHA → claim the next task.
+
+```text
+Antigravity (Gemini) dispatches READY ─▶ Cursor Workers claim & build in git worktrees
+          ▲                                                    │
+          └── Batch review/merge + resolve FEEDBACK ◀── Pass gates (IN_REVIEW) + log friction
+```
+
+---
+
+## 1-Minute Quickstart
+
+Requires Node.js ≥ 18 (**zero external dependencies**):
+
+```bash
+# 1. Initialize BOARD.md, FEEDBACK.md, WORKER-SKILL.md, and config
+npx agent-board init
+
+# 2. Launch the live hot-reloading dashboard (default http://127.0.0.1:4310)
+npx agent-board serve --port 4310
+```
+
+Or run directly from a local clone:
+
+```bash
+node bin/agent-board.mjs init --dir /path/to/your-repo
+node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --port 4310
+```
+
+---
+
+## Copy-Paste Prompts for Your AI Agents
+
+### For Your Chief Architect AI (e.g., Antigravity / Claude / GPT)
+> You are the Chief Architect maintaining `spec/tasks/BOARD.md`, `spec/tasks/FEEDBACK.md`, and `spec/tasks/PROGRESS.json`.
+> 1. Before dispatching a task, run `agent-board conflict --files <paths>` to guarantee disjoint `Allowed Files` against active `READY`/`CLAIMED` tasks, then add the `READY` row and create its branch.
+> 2. Run `agent-board check` each wave for a compact summary, batch-merge `IN_REVIEW` branches, resolve `OPEN` feedback, and update `PROGRESS.json`.
+
+### For Your Worker Agents (e.g., Cursor / Codex / Claude Code)
+> Read `BOARD.md` and `WORKER-SKILL.md`, then loop autonomously:
+> 1. Claim the first `READY` task (`CLAIMED`) and work in an isolated `git worktree`.
+> 2. Edit only `Allowed Files`, run repo verification gates, commit, and update the row to `IN_REVIEW` + Commit SHA.
+> 3. If you hit any workflow or contract friction, run `agent-board feedback --task <ID> --agent Cursor --cat <category> --msg <details>`.
+
+---
+
+## CLI Commands
+
+| Command | Description |
+| --- | --- |
+| `agent-board init [--dir <path>] [--force]` | Scaffold `.agent-board/config.json`, `BOARD.md`, `FEEDBACK.md`, `WORKER-SKILL.md` |
+| `agent-board check [--board <path>] [--feedback <path>] [--json]` | Print compact token-saving status counts, `IN_REVIEW` list, and `OPEN` feedback |
+| `agent-board conflict --files <a,b> [--board <path>]` | Check `Allowed Files` overlap against active tasks (supports dir prefixes & `{a,b}` braces) |
+| `agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg>` | Append an `OPEN` feedback entry to `FEEDBACK.md` |
+| `agent-board serve [--port 4310] [--board <path>] [--host 127.0.0.1]` | Start the zero-dep live SSE + `fs.watch` web dashboard |
+
+---
+
+## Feedback & Contact
+
+Questions, ideas, and PRs are always welcome:
+- **GitHub Issues**: Open an issue in this repository
+- **Xiaohongshu (小红书)**: Search **`ruskacoffee`** to connect with the author
+
+## License
+
+[MIT](LICENSE)
