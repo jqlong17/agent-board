@@ -98,6 +98,7 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 | `agent-board check [--board <path>] [--feedback <path>] [--json]` | Print compact token-saving status counts, `IN_REVIEW` list, and `OPEN` feedback |
 | `agent-board conflict --files <a,b> [--board <path>]` | Check `Allowed Files` overlap against active tasks (supports dir prefixes & `{a,b}` braces) |
 | `agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg>` | Append an `OPEN` feedback entry to `FEEDBACK.md` |
+| `agent-board report --task <ID> --event <claimed/submitted/merged> [--agent <name>]` | Append a precise lifecycle event to `.agent-board/events.jsonl` (claim / submit / merge timestamps) |
 | `agent-board serve [--port 4310] [--board <path>] [--host 127.0.0.1]` | Start the zero-dep live SSE + `fs.watch` web dashboard |
 
 ---

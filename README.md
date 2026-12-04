@@ -98,6 +98,7 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 | `agent-board check [--board <path>] [--feedback <path>] [--json]` | 输出极简状态计数、`IN_REVIEW` 列表与 `OPEN` 反馈（省 Token） |
 | `agent-board conflict --files <a,b> [--board <path>]` | 检测新任务白名单是否与活跃任务重叠（支持目录前缀与 `{a,b}` 展开） |
 | `agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg>` | 向 `FEEDBACK.md` 追加一条 `OPEN` 闭环反馈 |
+| `agent-board report --task <ID> --event <claimed/submitted/merged> [--agent <name>]` | 向 `.agent-board/events.jsonl` 追加精确生命周期事件（领取/交单/合入时间戳） |
 | `agent-board serve [--port 4310] [--board <path>] [--host 127.0.0.1]` | 启动零依赖本地实时热更新监控页（SSE + `fs.watch`） |
 
 ---
