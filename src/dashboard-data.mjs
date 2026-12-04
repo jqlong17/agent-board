@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseBoard } from './board.mjs';
+import { loadTaskTimestamps } from './events.mjs';
 
 const gitTsCache = new Map();
 
@@ -123,29 +124,39 @@ function getWorktreeStartMs(repoRoot, wtRel) {
   }
 }
 
-export function buildDashboardSnapshot({ repoRoot, boardPath, nowMs = Date.now() }) {
+export function buildDashboardSnapshot({
+  repoRoot,
+  boardPath,
+  nowMs = Date.now(),
+  eventsPath = '.agent-board/events.jsonl'
+}) {
   const absBoard = path.resolve(repoRoot, boardPath);
   const boardDir = path.dirname(absBoard);
   const md = fs.existsSync(absBoard) ? fs.readFileSync(absBoard, 'utf8') : '';
   const parsed = parseBoard(md);
   const todayKey = localDateKey(nowMs);
+  const eventTs = loadTaskTimestamps(path.resolve(repoRoot, eventsPath));
 
   const tasks = parsed.rows.map((row, index) => {
     const cardFile = parseCardLink(row.card);
     const meta = readCardMeta(boardDir, cardFile);
     const { workerSha, mergeSha } = parseShas(row.sha);
     const { agent, worktree } = parseAgentAndWorktree(row.agent);
+    const precise = eventTs.get(row.id);
 
     const cardRel = cardFile ? path.relative(repoRoot, path.resolve(boardDir, cardFile)) : null;
     const dispatchedMs = cardRel ? getFileAddedMs(repoRoot, cardRel) ?? meta.cardMtimeMs : null;
     const wtStartMs = getWorktreeStartMs(repoRoot, worktree);
-    const completedMs =
+    let completedMs =
       row.status === 'DONE' || row.status === 'IN_REVIEW'
         ? getGitCommitMs(repoRoot, workerSha) ?? getGitCommitMs(repoRoot, mergeSha)
         : null;
+    if (precise?.completedAt != null) completedMs = precise.completedAt;
 
     let claimedAt = null;
-    if (row.status === 'CLAIMED') {
+    if (precise?.claimedAt != null) {
+      claimedAt = precise.claimedAt;
+    } else if (row.status === 'CLAIMED') {
       claimedAt = wtStartMs ?? dispatchedMs;
     } else if (row.status === 'IN_REVIEW' || row.status === 'DONE') {
       claimedAt = dispatchedMs;
