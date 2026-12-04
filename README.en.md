@@ -44,6 +44,7 @@ Battle-tested in a multi-language desktop project (35+ tasks merged in a single 
 
 - **Chief Architect AI — Antigravity (Gemini)**:
   - Owns **prototyping, interaction design, technical architecture, and disjoint `READY` task dispatch**;
+  - Writes a parent spec (`spec/YYYY-MM-DD-HHMM-*.md`, at least `In Review`) before each wave and links it from every task card. After merge, appends SHA, actual scope, and leftovers to that spec's acceptance log without rewriting older entries;
   - Tracks goal-vs-reality deltas (`PROGRESS.json`), batch-reviews/merges `IN_REVIEW` waves, and resolves `FEEDBACK.md`.
 - **Parallel Execution Workers — Cursor (2–4 parallel windows)**:
   - Run `agent-board claim --agent <unique-name>` for an atomic next `READY` task → develop in isolated `git worktree`s with Red→Green TDD → pass repo gates → mark `IN_REVIEW` with Commit SHA → `claim` again.
@@ -80,9 +81,10 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 ## Copy-Paste Prompts for Your AI Agents
 
 ### For Your Chief Architect AI (e.g., Antigravity / Claude / GPT)
-> You are the Chief Architect maintaining `spec/tasks/BOARD.md`, `spec/tasks/FEEDBACK.md`, and `spec/tasks/PROGRESS.json`.
-> 1. Before dispatching a task, run `agent-board conflict --files <paths>` to guarantee disjoint `Allowed Files` against active `READY`/`CLAIMED` tasks, then add the `READY` row and create its branch.
-> 2. Run `agent-board check` each wave for a compact summary, batch-merge `IN_REVIEW` branches, resolve `OPEN` feedback, and update `PROGRESS.json`.
+> You are the Chief Architect maintaining the parent spec, `spec/tasks/BOARD.md`, `spec/tasks/FEEDBACK.md`, and `spec/tasks/PROGRESS.json`. Workers do not write the parent spec.
+> 1. Before a wave, ensure a parent spec exists (`spec/YYYY-MM-DD-HHMM-*.md`, status at least `In Review`). Do not publish a `READY` card without one. Every task card must name its parent spec.
+> 2. Before dispatching a task, run `agent-board conflict --files <paths>` to guarantee disjoint `Allowed Files` against active `READY`/`CLAIMED` tasks, then add the `READY` row and create its branch.
+> 3. Run `agent-board check` each wave for a compact summary, batch-merge `IN_REVIEW` branches, resolve `OPEN` feedback, and update `PROGRESS.json`. After merge, append the commit SHA, actual scope, and leftovers to the parent spec's acceptance log. Append only; do not rewrite existing entries.
 
 ### For Your Worker Agents (e.g., Cursor / Codex / Claude Code)
 > Read `BOARD.md` and `WORKER-SKILL.md`, then loop autonomously:
