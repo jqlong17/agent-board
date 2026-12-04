@@ -26,11 +26,12 @@ export function renderDashboardHtml() {
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; animation: pulse 1.8s infinite; }
   .dot.off { background: #ef4444; animation: none; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
-  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
   .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
   .kpi-label { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
   .kpi-val { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .kpi.run .kpi-val { color: var(--c-run); }
+  .kpi.rev .kpi-val { color: var(--c-rev); }
   .kpi.ready .kpi-val { color: var(--c-ready); }
   .kpi.done .kpi-val { color: var(--c-done); }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
@@ -60,7 +61,7 @@ export function renderDashboardHtml() {
   .pager button, .pager select { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 7px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; }
   .pager button:disabled { opacity: .4; cursor: not-allowed; }
   .empty { text-align: center; padding: 36px 16px; color: var(--muted); }
-  @media (max-width: 720px) { .kpis { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 </head>
 <body>
@@ -72,8 +73,12 @@ export function renderDashboardHtml() {
 
   <section class="kpis">
     <div class="kpi run">
-      <div class="kpi-label"><span>当日正在运行</span><span id="subReview"></span></div>
+      <div class="kpi-label"><span>当日正在运行</span><span>CLAIMED</span></div>
       <div class="kpi-val" id="kpiRun">0</div>
+    </div>
+    <div class="kpi rev">
+      <div class="kpi-label"><span>当日待审查</span><span>IN_REVIEW</span></div>
+      <div class="kpi-val" id="kpiRev">0</div>
     </div>
     <div class="kpi ready">
       <div class="kpi-label"><span>待领取任务</span><span>READY</span></div>
@@ -148,7 +153,7 @@ function render() {
   if (!state.data) return;
   const { summary, tasks, updatedAt, today } = state.data;
   document.getElementById('kpiRun').textContent = summary.runningToday;
-  document.getElementById('subReview').textContent = summary.inReviewCount ? ('待审查 ' + summary.inReviewCount) : 'CLAIMED';
+  document.getElementById('kpiRev').textContent = summary.inReviewCount;
   document.getElementById('kpiReady').textContent = summary.readyCount;
   document.getElementById('kpiDone').textContent = summary.doneToday;
   document.getElementById('todayLabel').textContent = today;
