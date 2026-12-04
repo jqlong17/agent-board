@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Zero-dependency BOARD/FEEDBACK parser and Allowed-Files conflict detector",
+  "bin": {
+    "agent-board": "./bin/agent-board.mjs"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },

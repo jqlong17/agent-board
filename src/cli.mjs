@@ -1,0 +1,246 @@
+/**
+ * agent-board CLI Core v0.1 — zero-dep BOARD/FEEDBACK helpers.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  appendFeedbackRow,
+  formatBoardSummary,
+  parseBoard,
+  parseOpenFeedback
+} from './board.mjs';
+import { detectConflicts } from './conflict.mjs';
+
+const USAGE = `agent-board — zero-dep multi-agent BOARD helper (Core v0.1)
+
+Usage:
+  agent-board init [--dir <path>] [--force]
+  agent-board check [--board <path>] [--feedback <path>] [--json]
+  agent-board conflict --files <a,b> [--board <path>]
+  agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg> [--suggest <text>] [--feedback <path>]
+  agent-board --help | -h
+`;
+
+const DEFAULT_CONFIG = {
+  version: 1,
+  verifyCmd: 'bash scripts/verify-all.sh',
+  hooks: {
+    preDispatch: '',
+    verifyCmd: 'bash scripts/verify-all.sh',
+    postWave: ''
+  }
+};
+
+const DEFAULT_BOARD = `# BOARD
+
+| Task ID | Status | Branch | Card | Allowed Files | Agent | SHA | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+`;
+
+const DEFAULT_FEEDBACK = `# FEEDBACK
+
+| 日期时间 | Task ID | Agent | 分类 | 踩坑 / 问题描述 | 建议优化 | 状态 / 主架构师处理 |
+| --- | --- | --- | --- | --- | --- | --- |
+`;
+
+const DEFAULT_WORKER_SKILL = `# WORKER-SKILL
+
+1. Claim the first READY task whose Allowed Files do not conflict.
+2. Keep edits inside Allowed Files; do not weaken red tests.
+3. Run verify, commit on the task branch, mark IN_REVIEW with SHA.
+`;
+
+function writeOut(stream, text) {
+  const s = String(text);
+  if (stream?.write) stream.write(s.endsWith('\n') ? s : `${s}\n`);
+}
+
+function parseArgs(argv) {
+  const args = argv.slice(2);
+  const flags = {};
+  const positionals = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--help' || a === '-h') {
+      flags.help = true;
+      continue;
+    }
+    if (a === '--force') {
+      flags.force = true;
+      continue;
+    }
+    if (a === '--json') {
+      flags.json = true;
+      continue;
+    }
+    if (a.startsWith('--') && i + 1 < args.length && !args[i + 1].startsWith('--')) {
+      flags[a.slice(2)] = args[++i];
+      continue;
+    }
+    if (a.startsWith('--')) {
+      flags[a.slice(2)] = true;
+      continue;
+    }
+    positionals.push(a);
+  }
+  return { command: positionals[0] ?? null, flags, positionals };
+}
+
+function writeIfMissing(filePath, contents, force) {
+  if (!force && fs.existsSync(filePath)) return false;
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, contents, 'utf8');
+  return true;
+}
+
+function resolvePath(cwd, maybe, fallback) {
+  if (maybe) return path.resolve(cwd, maybe);
+  return path.resolve(cwd, fallback);
+}
+
+async function cmdInit(flags, cwd, stdout) {
+  const root = path.resolve(cwd, flags.dir ?? '.');
+  const force = Boolean(flags.force);
+  writeIfMissing(path.join(root, 'BOARD.md'), DEFAULT_BOARD, force);
+  writeIfMissing(path.join(root, 'FEEDBACK.md'), DEFAULT_FEEDBACK, force);
+  writeIfMissing(path.join(root, 'WORKER-SKILL.md'), DEFAULT_WORKER_SKILL, force);
+  writeIfMissing(
+    path.join(root, '.agent-board', 'config.json'),
+    `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`,
+    force
+  );
+  writeOut(stdout, `initialized agent-board scaffold in ${root}`);
+  return 0;
+}
+
+async function cmdCheck(flags, cwd, stdout, stderr) {
+  const boardPath = resolvePath(cwd, flags.board, 'BOARD.md');
+  const feedbackPath = resolvePath(cwd, flags.feedback, 'FEEDBACK.md');
+  if (!fs.existsSync(boardPath)) {
+    writeOut(stderr, `board not found: ${boardPath}`);
+    return 2;
+  }
+  const boardMd = fs.readFileSync(boardPath, 'utf8');
+  const parsed = parseBoard(boardMd);
+  const feedbackMd = fs.existsSync(feedbackPath)
+    ? fs.readFileSync(feedbackPath, 'utf8')
+    : '';
+  const openFeedback = feedbackMd ? parseOpenFeedback(feedbackMd) : [];
+  const inReview = parsed.rows.filter((r) => r.status === 'IN_REVIEW').map((r) => r.id);
+
+  if (flags.json) {
+    writeOut(
+      stdout,
+      JSON.stringify(
+        {
+          counts: parsed.counts,
+          inReview,
+          openFeedback,
+          summary: formatBoardSummary(parsed)
+        },
+        null,
+        2
+      )
+    );
+    return 0;
+  }
+
+  writeOut(stdout, formatBoardSummary(parsed));
+  writeOut(stdout, `OPEN_FEEDBACK: ${openFeedback.length}`);
+  return 0;
+}
+
+async function cmdConflict(flags, cwd, stdout, stderr) {
+  if (!flags.files || flags.files === true) {
+    writeOut(stderr, 'conflict requires --files <a,b>');
+    return 2;
+  }
+  const boardPath = resolvePath(cwd, flags.board, 'BOARD.md');
+  if (!fs.existsSync(boardPath)) {
+    writeOut(stderr, `board not found: ${boardPath}`);
+    return 2;
+  }
+  const files = String(flags.files)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const parsed = parseBoard(fs.readFileSync(boardPath, 'utf8'));
+  const conflicts = detectConflicts(parsed.rows, files);
+  if (!conflicts.length) {
+    writeOut(stdout, 'no conflicts');
+    return 0;
+  }
+  for (const c of conflicts) {
+    const pairs = c.overlaps
+      .map((o) => `${o.candidate} ↔ ${o.allowed}`)
+      .join('; ');
+    writeOut(stdout, `conflict ${c.taskId}: ${pairs}`);
+  }
+  return 1;
+}
+
+async function cmdFeedback(flags, cwd, stdout, stderr) {
+  const required = ['task', 'agent', 'cat', 'msg'];
+  for (const key of required) {
+    if (!flags[key] || flags[key] === true) {
+      writeOut(stderr, `feedback requires --${key}`);
+      return 2;
+    }
+  }
+  const feedbackPath = resolvePath(cwd, flags.feedback, 'FEEDBACK.md');
+  if (!fs.existsSync(feedbackPath)) {
+    writeOut(stderr, `feedback not found: ${feedbackPath}`);
+    return 2;
+  }
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const when = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const prev = fs.readFileSync(feedbackPath, 'utf8');
+  const next = appendFeedbackRow(prev, {
+    date: when,
+    taskId: String(flags.task),
+    agent: String(flags.agent),
+    category: String(flags.cat),
+    problem: String(flags.msg),
+    suggestion: flags.suggest && flags.suggest !== true ? String(flags.suggest) : ''
+  });
+  fs.writeFileSync(feedbackPath, next, 'utf8');
+  writeOut(stdout, `appended OPEN feedback for ${flags.task}`);
+  return 0;
+}
+
+/**
+ * @param {string[]} argv
+ * @param {{ cwd?: string, stdout?: { write: Function }, stderr?: { write: Function } }} [io]
+ * @returns {Promise<number>}
+ */
+export async function runCli(argv, io = {}) {
+  const cwd = io.cwd ?? process.cwd();
+  const stdout = io.stdout ?? process.stdout;
+  const stderr = io.stderr ?? process.stderr;
+  const { command, flags } = parseArgs(argv);
+
+  if (flags.help || command === 'help') {
+    writeOut(stdout, USAGE);
+    return 0;
+  }
+  if (!command) {
+    writeOut(stderr, 'missing command');
+    writeOut(stderr, USAGE);
+    return 2;
+  }
+
+  switch (command) {
+    case 'init':
+      return cmdInit(flags, cwd, stdout);
+    case 'check':
+      return cmdCheck(flags, cwd, stdout, stderr);
+    case 'conflict':
+      return cmdConflict(flags, cwd, stdout, stderr);
+    case 'feedback':
+      return cmdFeedback(flags, cwd, stdout, stderr);
+    default:
+      writeOut(stderr, `unknown command: ${command}`);
+      return 2;
+  }
+}
