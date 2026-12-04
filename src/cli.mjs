@@ -10,6 +10,7 @@ import {
   parseBoard,
   parseOpenFeedback
 } from './board.mjs';
+import { ensureDashboardRunning } from './auto-serve.mjs';
 import { claimNextTask } from './claim.mjs';
 import { detectConflicts } from './conflict.mjs';
 import { appendEvent } from './events.mjs';
@@ -24,7 +25,7 @@ Usage:
   agent-board conflict --files <a,b> [--board <path>]
   agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg> [--suggest <text>] [--feedback <path>]
   agent-board serve [--port <4310>] [--host <127.0.0.1>] [--board <path>]
-  agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]
+  agent-board claim --agent <name> [--session <id>] [--task <ID>] [--board <path>] [--json]
   agent-board report --task <ID> --event <dispatched|claimed|submitted|merged> [--agent <name>] [--events <path>]
   agent-board --help | -h
 `;
@@ -301,7 +302,16 @@ async function cmdClaim(flags, cwd, stdout, stderr) {
   }
   const boardPath = resolvePath(cwd, flags.board, 'spec/tasks/BOARD.md');
   const taskId = typeof flags.task === 'string' ? flags.task.trim() : null;
-  const res = await claimNextTask({ cwd, boardPath, agent, taskId });
+  const session = typeof flags.session === 'string' ? flags.session.trim() : null;
+  const res = await claimNextTask({ cwd, boardPath, agent, session, taskId });
+  const shouldAutoServe =
+    res.ok &&
+    !flags['no-open'] &&
+    process.env.AGENT_BOARD_NO_AUTO_OPEN !== '1' &&
+    process.env.NODE_ENV !== 'test';
+  if (shouldAutoServe) {
+    await ensureDashboardRunning({ cwd, boardPath }).catch(() => {});
+  }
   if (flags.json) {
     writeOut(stdout, JSON.stringify(res));
     return 0;

@@ -10,7 +10,7 @@
 ## Live Dashboard Preview (Mock Demo Data)
 
 ### 1. Real-Time Task List (`agent-board serve`)
-Displays an optional overall progress bar + 4 live daily KPI cards (**Running Today / In Review / Ready / Done Today**) and a paginated task table with live ticking elapsed timers (powered by SSE + `fs.watch`, zero manual refresh):
+Displays an optional overall progress bar + 5 live KPI cards (**Running Today / In Review / Claimable / Waiting on prerequisites / Done Today**) and a paginated task table with live ticking elapsed timers (powered by SSE + `fs.watch`, zero manual refresh). A `READY` row whose `depends:` ids are not all `DONE` counts only as waiting, not as claimable:
 
 ![Live Task Board Dashboard](docs/screenshots/dashboard-tasks.png)
 
@@ -68,6 +68,10 @@ npx agent-board init
 # 2. Launch the live hot-reloading dashboard (default http://127.0.0.1:4310)
 npx agent-board serve --port 4310
 ```
+
+> **Idempotent Auto-Launch on Claim**: You don't even need to start the server manually — the first time any worker runs `agent-board claim --agent <name>`, the CLI probes `127.0.0.1:4310`:
+> - **Not running**: acquires an atomic lock, spawns the detached dashboard server, and opens the browser **once**;
+> - **Already running**: does nothing (zero duplicate processes or tabs). Pass `--no-open` or `AGENT_BOARD_NO_AUTO_OPEN=1` in headless/CI environments.
 
 Or run directly from a local clone:
 

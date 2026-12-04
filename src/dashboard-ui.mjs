@@ -14,6 +14,7 @@ export function renderDashboardHtml() {
     --muted: #6b7280; --accent: #2563eb;
     --c-run: #d97706; --bg-run: #fef3c7;
     --c-ready: #2563eb; --bg-ready: #dbeafe;
+    --c-wait: #b45309; --bg-wait: #ffedd5;
     --c-rev: #7c3aed; --bg-rev: #ede9fe;
     --c-done: #059669; --bg-done: #d1fae5;
   }
@@ -42,13 +43,14 @@ export function renderDashboardHtml() {
   .hidden { display: none !important; }
   .mini-bar { display: flex; align-items: center; gap: 8px; min-width: 120px; }
   .mini-bar .bar-track { flex: 1; height: 6px; }
-  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
   .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
   .kpi-label { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
   .kpi-val { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .kpi.run .kpi-val { color: var(--c-run); }
   .kpi.rev .kpi-val { color: var(--c-rev); }
   .kpi.ready .kpi-val { color: var(--c-ready); }
+  .kpi.wait .kpi-val { color: var(--c-wait); }
   .kpi.done .kpi-val { color: var(--c-done); }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
   .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -62,7 +64,30 @@ export function renderDashboardHtml() {
   th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: #fafafa; white-space: nowrap; }
   td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
   tr:last-child td { border-bottom: none; }
-  tr:hover td { background: #fafbfd; }
+  tbody tr.clickable { cursor: pointer; }
+  tbody tr.clickable:hover td { background: #f3f6fc; }
+  .task-link { color: var(--accent); text-decoration: none; }
+  .detail-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; background: #fafafa; }
+  .back-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 550; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .back-btn:hover { background: #f3f4f6; }
+  .detail-meta { display: flex; gap: 14px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--muted); background: #fcfcfd; }
+  .detail-meta b { color: var(--text); font-weight: 600; }
+  .md-body { padding: 22px 26px 32px; line-height: 1.7; font-size: 14px; color: #1f2937; }
+  .md-body h1 { font-size: 21px; margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .md-body h2 { font-size: 16.5px; margin: 22px 0 10px; }
+  .md-body h3 { font-size: 14.5px; margin: 16px 0 8px; }
+  .md-body p { margin: 0 0 10px; }
+  .md-body ul, .md-body ol { margin: 0 0 12px; padding-left: 22px; }
+  .md-body li { margin-bottom: 5px; }
+  .md-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: #f3f4f6; padding: 1px 5px; border-radius: 4px; color: #111827; }
+  .md-body pre.md-pre { background: #0f172a; color: #e2e8f0; padding: 14px 16px; border-radius: 10px; overflow-x: auto; margin: 12px 0; }
+  .md-body pre.md-pre code { background: transparent; color: inherit; padding: 0; font-size: 12.5px; }
+  .md-body blockquote { margin: 10px 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: #f8fafc; color: #475569; border-radius: 0 8px 8px 0; }
+  .md-body hr { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+  .md-table-wrap { overflow-x: auto; margin: 12px 0; }
+  .md-table { width: 100%; border-collapse: collapse; font-size: 13px; border: 1px solid var(--border); }
+  .md-table th, .md-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+  .md-table th { background: #f9fafb; font-weight: 600; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .short { font-weight: 550; max-width: 210px; }
   .obj { color: #374151; max-width: 320px; line-height: 1.4; }
@@ -70,6 +95,7 @@ export function renderDashboardHtml() {
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
   .st-CLAIMED { background: var(--bg-run); color: var(--c-run); }
   .st-READY { background: var(--bg-ready); color: var(--c-ready); }
+  .st-WAITING { background: var(--bg-wait); color: var(--c-wait); }
   .st-IN_REVIEW { background: var(--bg-rev); color: var(--c-rev); }
   .st-DONE { background: var(--bg-done); color: var(--c-done); }
   .pager { display: flex; align-items: center; justify-content: space-between; padding: 11px 16px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); gap: 10px; flex-wrap: wrap; }
@@ -112,8 +138,12 @@ export function renderDashboardHtml() {
       <div class="kpi-val" id="kpiRev">0</div>
     </div>
     <div class="kpi ready">
-      <div class="kpi-label"><span>待领取任务</span><span>READY</span></div>
+      <div class="kpi-label"><span>可领取</span><span>READY</span></div>
       <div class="kpi-val" id="kpiReady">0</div>
+    </div>
+    <div class="kpi wait">
+      <div class="kpi-label"><span>待前置</span><span>depends</span></div>
+      <div class="kpi-val" id="kpiWait">0</div>
     </div>
     <div class="kpi done">
       <div class="kpi-label"><span>当日已完成</span><span id="todayLabel"></span></div>
@@ -180,10 +210,21 @@ export function renderDashboardHtml() {
       </div>
     </section>
   </div>
+
+  <div id="viewDetail" class="hidden">
+    <section class="card">
+      <div class="detail-bar">
+        <button class="back-btn" id="backToListBtn">← 返回任务列表</button>
+        <div id="detailTitleWrap" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"></div>
+      </div>
+      <div class="detail-meta" id="detailMeta"></div>
+      <article class="md-body" id="detailBody">加载中...</article>
+    </section>
+  </div>
 </div>
 <script>
 const STATUS_LABEL = { CLAIMED: '运行中', IN_REVIEW: '待审查', READY: '待领取', DONE: '已完成' };
-const state = { data: null, view: 'tasks', filter: 'ALL', query: '', page: 1, pageSize: 10 };
+const state = { data: null, view: 'tasks', detailId: null, detail: null, filter: 'ALL', query: '', page: 1, pageSize: 10 };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtTime = (ms) => {
@@ -237,10 +278,13 @@ function render() {
   renderProgress(progress);
   document.getElementById('viewTasks').classList.toggle('hidden', state.view !== 'tasks');
   document.getElementById('viewProgress').classList.toggle('hidden', state.view !== 'progress');
+  document.getElementById('viewDetail').classList.toggle('hidden', state.view !== 'detail');
+  document.getElementById('viewNav').classList.toggle('hidden', state.view === 'detail');
   document.querySelectorAll('#viewNav .vtab').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
   document.getElementById('kpiRun').textContent = summary.runningToday;
   document.getElementById('kpiRev').textContent = summary.inReviewCount;
   document.getElementById('kpiReady').textContent = summary.readyCount;
+  document.getElementById('kpiWait').textContent = summary.waitingCount || 0;
   document.getElementById('kpiDone').textContent = summary.doneToday;
   document.getElementById('todayLabel').textContent = today;
   document.getElementById('updatedAt').textContent = '· ' + fmtTime(updatedAt);
@@ -249,7 +293,8 @@ function render() {
     ['ALL', '全部 (' + tasks.length + ')'],
     ['CLAIMED', '运行中 (' + summary.runningToday + ')'],
     ['IN_REVIEW', '待审查 (' + summary.inReviewCount + ')'],
-    ['READY', '待领取 (' + summary.readyCount + ')'],
+    ['CLAIMABLE', '可领取 (' + summary.readyCount + ')'],
+    ['WAITING', '待前置 (' + (summary.waitingCount || 0) + ')'],
     ['DONE', '已完成 (' + tasks.filter(t => t.status === 'DONE').length + ')']
   ];
   document.getElementById('tabs').innerHTML = tabDefs.map(([k, label]) =>
@@ -258,7 +303,9 @@ function render() {
 
   const q = state.query.trim().toLowerCase();
   const filtered = tasks.filter((t) => {
-    if (state.filter !== 'ALL' && t.status !== state.filter) return false;
+    if (state.filter === 'CLAIMABLE' && !(t.status === 'READY' && !(t.waitingOn && t.waitingOn.length))) return false;
+    if (state.filter === 'WAITING' && !(t.status === 'READY' && t.waitingOn && t.waitingOn.length)) return false;
+    if (state.filter !== 'ALL' && state.filter !== 'CLAIMABLE' && state.filter !== 'WAITING' && t.status !== state.filter) return false;
     if (!q) return true;
     return (t.id + ' ' + t.shortName + ' ' + t.objective + ' ' + t.agent).toLowerCase().includes(q);
   });
@@ -275,12 +322,12 @@ function render() {
   } else {
     tbody.innerHTML = slice.map((t) => {
       const dur = t.status === 'CLAIMED' && t.claimedAt ? (now - t.claimedAt) : t.durationMs;
-      return '<tr>' +
-        '<td class="mono">' + esc(t.id) + '</td>' +
+      return '<tr class="clickable" data-task-id="' + esc(t.id) + '">' +
+        '<td class="mono"><span class="task-link">' + esc(t.id) + '</span></td>' +
         '<td class="short">' + esc(t.shortName) + '</td>' +
         '<td class="obj">' + esc(t.objective) + '</td>' +
         '<td>' + esc(t.agent) + '</td>' +
-        '<td><span class="badge st-' + esc(t.status) + '">' + esc(t.waitingOn && t.waitingOn.length ? ('等待 ' + t.waitingOn.join(',')) : (STATUS_LABEL[t.status] || t.status)) + '</span></td>' +
+        '<td><span class="badge st-' + esc(t.waitingOn && t.waitingOn.length ? 'WAITING' : t.status) + '">' + esc(t.waitingOn && t.waitingOn.length ? ('等待 ' + t.waitingOn.join(',')) : (STATUS_LABEL[t.status] || t.status)) + '</span></td>' +
         '<td class="num">' + fmtTime(t.claimedAt) + '</td>' +
         '<td class="num">' + fmtTime(t.completedAt) + '</td>' +
         '<td class="num">' + fmtDur(dur) + '</td>' +
@@ -293,6 +340,61 @@ function render() {
   document.getElementById('prevBtn').disabled = state.page <= 1;
   document.getElementById('nextBtn').disabled = state.page >= totalPages;
 }
+
+async function openTaskDetail(taskId, pushHash = true) {
+  state.detailId = taskId;
+  state.view = 'detail';
+  if (pushHash) location.hash = 'task/' + encodeURIComponent(taskId);
+  document.getElementById('detailTitleWrap').innerHTML = '<span class="mono">' + esc(taskId) + '</span>';
+  document.getElementById('detailMeta').innerHTML = '<span>加载中...</span>';
+  document.getElementById('detailBody').innerHTML = '<p>正在加载任务卡内容...</p>';
+  render();
+  try {
+    const r = await fetch('/api/task?id=' + encodeURIComponent(taskId));
+    if (!r.ok) {
+      document.getElementById('detailBody').innerHTML = '<p>未找到该任务卡详情。</p>';
+      return;
+    }
+    const d = await r.json();
+    state.detail = d;
+    const t = d.task;
+    const badgeClass = 'st-' + esc(t.status);
+    const badgeText = STATUS_LABEL[t.status] || t.status;
+    document.getElementById('detailTitleWrap').innerHTML =
+      '<span class="mono">' + esc(t.id) + '</span>' +
+      '<span class="badge ' + badgeClass + '">' + esc(badgeText) + '</span>' +
+      '<span class="short">' + esc(t.shortName) + '</span>';
+    document.getElementById('detailMeta').innerHTML =
+      '<span>执行 Agent：<b>' + esc(t.agent) + '</b></span>' +
+      '<span>分支：<b>' + esc(t.branch || '—') + '</b></span>' +
+      '<span>领取：<b>' + fmtTime(t.claimedAt) + '</b></span>' +
+      '<span>完成：<b>' + fmtTime(t.completedAt) + '</b></span>' +
+      '<span>总耗时：<b>' + fmtDur(t.durationMs) + '</b></span>' +
+      (d.cardRelPath ? '<span>任务卡：<code>' + esc(d.cardRelPath) + '</code></span>' : '');
+    document.getElementById('detailBody').innerHTML = d.html;
+  } catch {
+    document.getElementById('detailBody').innerHTML = '<p>加载任务详情失败，请稍后重试。</p>';
+  }
+}
+
+function closeTaskDetail(pushHash = true) {
+  state.detailId = null;
+  state.detail = null;
+  state.view = 'tasks';
+  if (pushHash && location.hash) history.pushState(null, '', location.pathname + location.search);
+  render();
+}
+
+document.getElementById('tbody').addEventListener('click', (e) => {
+  const row = e.target.closest('tr[data-task-id]');
+  if (!row) return;
+  openTaskDetail(row.dataset.taskId);
+});
+document.getElementById('backToListBtn').addEventListener('click', () => closeTaskDetail(true));
+window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#task/')) openTaskDetail(decodeURIComponent(location.hash.slice(6)), false);
+  else if (state.view === 'detail') closeTaskDetail(false);
+});
 
 document.getElementById('viewNav').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-view]');
