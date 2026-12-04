@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.1] — 2026-12-04
+
+### Fixed
+- Dashboard / `ready` treat `.agent-board/locks/*.lock` as live **RUNNING** even when BOARD was rewritten back to `READY` (lease overlay)
+
 ## [0.2.0] — 2026-12-04
 
 ### Added

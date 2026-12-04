@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   classifyReady,
   computeWaves,
   fileOverlapBlockers,
   formatReadySummary,
+  loadLeases,
   parseDepends,
   resolveDepId,
-  unmetDependencies
+  unmetDependencies,
+  withLeaseOverlay
 } from '../src/schedule.mjs';
 
 test('parseDepends accepts comma plus pipe and truncates CJK prose', () => {
@@ -88,4 +93,38 @@ test('fileOverlapBlockers catches CLAIMED Allowed Files collision', () => {
   const { claimable, blocked } = classifyReady(rows);
   assert.deepEqual(claimable, []);
   assert.deepEqual(blocked[0].fileBlockers, ['POCKET-10D']);
+});
+
+test('lease overlay promotes READY to CLAIMED for UI/KPI', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-board-lease-'));
+  const locks = path.join(dir, 'locks');
+  fs.mkdirSync(locks);
+  fs.writeFileSync(
+    path.join(locks, 'POCKET-10B.lock'),
+    JSON.stringify({
+      taskId: 'POCKET-10B',
+      agent: 'Cursor',
+      session: 'parity-10-continue',
+      claimedAt: 1_700_000_000_000
+    })
+  );
+  const leases = loadLeases(locks);
+  assert.equal(leases.has('POCKET-10B'), true);
+  const rows = withLeaseOverlay(
+    [
+      { id: 'POCKET-10B', status: 'READY', note: '', allowedFiles: ['a.mjs'] },
+      { id: 'POCKET-10D', status: 'READY', note: '', allowedFiles: ['b.swift'] }
+    ],
+    leases
+  );
+  assert.equal(rows[0].status, 'CLAIMED');
+  assert.equal(rows[0].boardStatus, 'READY');
+  assert.match(String(rows[0].agent), /Cursor/);
+  assert.equal(rows[1].status, 'READY');
+  const { claimable } = classifyReady(rows);
+  assert.deepEqual(claimable, ['POCKET-10D']);
+  const text = formatReadySummary({ rows });
+  assert.match(text, /RUNNING POCKET-10B/);
+  assert.match(text, /CLAIMABLE POCKET-10D/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

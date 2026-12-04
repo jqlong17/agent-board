@@ -6,7 +6,11 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseBoard } from './board.mjs';
-import { unmetDependencies } from './schedule.mjs';
+import {
+  loadLeases,
+  unmetDependencies,
+  withLeaseOverlay
+} from './schedule.mjs';
 import { loadTaskTimestamps } from './events.mjs';
 
 const gitTsCache = new Map();
@@ -136,14 +140,20 @@ export function buildDashboardSnapshot({
   const boardDir = path.dirname(absBoard);
   const md = fs.existsSync(absBoard) ? fs.readFileSync(absBoard, 'utf8') : '';
   const parsed = parseBoard(md);
+  const leases = loadLeases(path.resolve(repoRoot, '.agent-board/locks'));
+  const overlayRows = withLeaseOverlay(parsed.rows, leases);
   const todayKey = localDateKey(nowMs);
   const eventTs = loadTaskTimestamps(path.resolve(repoRoot, eventsPath));
 
-  const tasks = parsed.rows.map((row, index) => {
+  const tasks = overlayRows.map((row, index) => {
     const cardFile = parseCardLink(row.card);
     const meta = readCardMeta(boardDir, cardFile);
     const { workerSha, mergeSha } = parseShas(row.sha);
-    const { agent, worktree } = parseAgentAndWorktree(row.agent);
+    const parsedAgent = parseAgentAndWorktree(row.agent);
+    const agent = row.lease
+      ? (row.agent || parsedAgent.agent)
+      : parsedAgent.agent;
+    const worktree = parsedAgent.worktree;
     const precise = eventTs.get(row.id);
 
     const cardRel = cardFile ? path.relative(repoRoot, path.resolve(boardDir, cardFile)) : null;
@@ -158,6 +168,8 @@ export function buildDashboardSnapshot({
     let claimedAt = null;
     if (precise?.claimedAt != null) {
       claimedAt = precise.claimedAt;
+    } else if (row.lease?.claimedAt != null) {
+      claimedAt = row.lease.claimedAt;
     } else if (row.status === 'CLAIMED') {
       claimedAt = wtStartMs ?? dispatchedMs;
     } else if (row.status === 'IN_REVIEW' || row.status === 'DONE') {
@@ -176,7 +188,9 @@ export function buildDashboardSnapshot({
 
     const shortName = meta.shortName || row.id;
     const objective = meta.objective || row.note || '—';
-    const waitingOn = row.status === 'READY' ? unmetDependencies(row, parsed.rows) : [];
+    // Waiting only for true READY (no active lease overlay).
+    const waitingOn =
+      row.status === 'READY' && !row.lease ? unmetDependencies(row, overlayRows) : [];
 
     return {
       order: index,
@@ -187,6 +201,8 @@ export function buildDashboardSnapshot({
       hasCard: Boolean(cardFile && meta.cardMtimeMs),
       agent,
       status: row.status,
+      boardStatus: row.boardStatus ?? row.status,
+      lease: Boolean(row.lease),
       waitingOn,
       branch: row.branch,
       allowedFiles: row.allowedFiles,

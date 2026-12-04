@@ -17,8 +17,22 @@ import { appendEvent } from './events.mjs';
 import {
   classifyReady,
   computeWaves,
-  formatReadySummary
+  formatReadySummary,
+  loadLeases,
+  resolveLocksDir,
+  withLeaseOverlay
 } from './schedule.mjs';
+
+function scheduleFromBoard(parsed, cwd, boardPath) {
+  const absBoard = path.resolve(cwd, boardPath);
+  const leases = loadLeases(resolveLocksDir(path.dirname(absBoard)));
+  const rows = withLeaseOverlay(parsed.rows, leases);
+  return {
+    rows,
+    ...classifyReady(rows),
+    ...computeWaves(rows)
+  };
+}
 
 const REPORT_EVENTS = new Set(['dispatched', 'claimed', 'submitted', 'merged']);
 
@@ -154,10 +168,8 @@ async function cmdCheck(flags, cwd, stdout, stderr) {
   const openFeedback = feedbackMd ? parseOpenFeedback(feedbackMd) : [];
   const inReview = parsed.rows.filter((r) => r.status === 'IN_REVIEW').map((r) => r.id);
 
-  const schedule = {
-    ...classifyReady(parsed.rows),
-    ...computeWaves(parsed.rows)
-  };
+  const schedule = scheduleFromBoard(parsed, cwd, boardPath);
+  const overlayParsed = { rows: schedule.rows };
 
   if (flags.json) {
     writeOut(
@@ -169,7 +181,7 @@ async function cmdCheck(flags, cwd, stdout, stderr) {
           openFeedback,
           schedule,
           summary: formatBoardSummary(parsed),
-          ready: formatReadySummary(parsed)
+          ready: formatReadySummary(overlayParsed)
         },
         null,
         2
@@ -179,7 +191,7 @@ async function cmdCheck(flags, cwd, stdout, stderr) {
   }
 
   writeOut(stdout, formatBoardSummary(parsed));
-  writeOut(stdout, formatReadySummary(parsed));
+  writeOut(stdout, formatReadySummary(overlayParsed));
   writeOut(stdout, `OPEN_FEEDBACK: ${openFeedback.length}`);
   return 0;
 }
@@ -195,15 +207,12 @@ function cmdReady(flags, cwd, stdout, stderr) {
     return 2;
   }
   const parsed = parseBoard(fs.readFileSync(boardPath, 'utf8'));
-  const schedule = {
-    ...classifyReady(parsed.rows),
-    ...computeWaves(parsed.rows)
-  };
+  const schedule = scheduleFromBoard(parsed, cwd, boardPath);
   if (flags.json) {
     writeOut(stdout, JSON.stringify(schedule, null, 2));
     return 0;
   }
-  writeOut(stdout, formatReadySummary(parsed));
+  writeOut(stdout, formatReadySummary({ rows: schedule.rows }));
   return 0;
 }
 
