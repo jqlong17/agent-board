@@ -63,6 +63,21 @@ function getCheckedOutBranches(cwd) {
   }
 }
 
+/** `depends:FIX-09` or `depends:FIX-09,FIX-11` inside the note cell. */
+export function parseDepends(note) {
+  const matched = String(note ?? '').match(
+    /depends:\s*([A-Za-z][A-Za-z0-9-]*(?:\s*,\s*[A-Za-z][A-Za-z0-9-]*)*)/i
+  );
+  if (!matched) return [];
+  return matched[1].split(',').map((id) => id.trim()).filter(Boolean);
+}
+
+/** Prerequisite ids that are missing or not yet DONE. */
+export function unmetDependencies(row, rows) {
+  const byId = new Map(rows.map((item) => [item.id, item]));
+  return parseDepends(row.note).filter((id) => byId.get(id)?.status !== 'DONE');
+}
+
 function updateBoardRowToClaimed(markdown, taskId, agentCell) {
   const lines = markdown.split(/\r?\n/);
   let updated = false;
@@ -116,11 +131,21 @@ export async function claimNextTask({
       return true;
     });
 
-    if (candidates.length === 0) {
+    const claimable = candidates.filter((row) => unmetDependencies(row, parsed.rows).length === 0);
+    if (claimable.length === 0) {
+      const waiting = candidates.find((row) => unmetDependencies(row, parsed.rows).length > 0);
+      if (waiting) {
+        return {
+          ok: false,
+          reason: 'WAITING_ON',
+          taskId: waiting.id,
+          waitingOn: unmetDependencies(waiting, parsed.rows)
+        };
+      }
       return { ok: false, reason: taskId ? 'TASK_NOT_AVAILABLE' : 'NO_READY_TASKS' };
     }
 
-    const picked = candidates[0];
+    const picked = claimable[0];
     const { updated, markdown } = updateBoardRowToClaimed(md, picked.id, agent);
     if (!updated) {
       return { ok: false, reason: 'BOARD_UPDATE_FAILED' };

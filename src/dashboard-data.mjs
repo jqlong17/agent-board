@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseBoard } from './board.mjs';
+import { unmetDependencies } from './claim.mjs';
 import { loadTaskTimestamps } from './events.mjs';
 
 const gitTsCache = new Map();
@@ -174,6 +175,7 @@ export function buildDashboardSnapshot({
 
     const shortName = meta.shortName || row.id;
     const objective = row.note || meta.objective || '—';
+    const waitingOn = row.status === 'READY' ? unmetDependencies(row, parsed.rows) : [];
 
     return {
       order: index,
@@ -182,6 +184,7 @@ export function buildDashboardSnapshot({
       objective,
       agent,
       status: row.status,
+      waitingOn,
       branch: row.branch,
       claimedAt,
       completedAt: completedMs,
@@ -195,7 +198,7 @@ export function buildDashboardSnapshot({
 
   const runningToday = tasks.filter((t) => t.status === 'CLAIMED').length;
   const inReviewCount = tasks.filter((t) => t.status === 'IN_REVIEW').length;
-  const readyCount = tasks.filter((t) => t.status === 'READY').length;
+  const readyCount = tasks.filter((t) => t.status === 'READY' && t.waitingOn.length === 0).length;
   const doneToday = tasks.filter((t) => t.status === 'DONE' && t.isToday).length;
 
   const statusRank = { CLAIMED: 0, IN_REVIEW: 1, READY: 2, DONE: 3 };

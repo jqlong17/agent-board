@@ -24,6 +24,7 @@ agent-board conflict --files <候选文件列表>
 
 - 有重叠就改边界或等对方合入，不要把该行标成 `READY`。
 - 通过后再写入 `BOARD.md`（状态 `READY`）并建好分支。
+- 必须等另一张卡合入后再做的，备注写 `depends:TASK-ID`（多个用逗号）。状态仍是 `READY`。`claim` 在前置变为 `DONE` 之前会拒绝领取。
 
 ## 3. 任务卡里要有的字段
 
