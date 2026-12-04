@@ -57,6 +57,13 @@ Antigravity (Gemini) 拆单 (READY) ─▶ Cursor Workers 用 claim 原子抢单
 
 ---
 
+## 0.2.0 · 拓扑依赖就绪队列（2026-12-04）
+
+- 新增 `agent-board ready`：输出 `CLAIMABLE` / `BLOCKED(deps|files)` / `WAVE0..N`
+- `depends:` 支持 `A,B` / `A+B` / 短 id 唯一后缀解析；人话备注不再被当成依赖
+- `claim` 在前置未 `DONE` 时返回 `WAITING_ON`；与已 `CLAIMED` 白名单撞车返回 `FILE_OVERLAP`
+- Prior art：taskgraph / orbit / spool（派生 ready）；superpowers（文件冲突勿并行）
+
 ## 1 分钟快速上手
 
 需要 Node.js ≥ 18（**零第三方依赖**，无需 `npm install`）：
@@ -87,12 +94,12 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 ### 给「主架构师 AI」（如 Antigravity / Claude / GPT）
 > 你是本项目的总架构师。先阅读 `ARCHITECT-SKILL.md` 并按它拆任务、合入（`agent-board init` 只在该文件缺失时放一份；原文在 agent-board 的 `docs/ARCHITECT-SKILL.md`）。你负责 `spec/tasks/BOARD.md`、`spec/tasks/FEEDBACK.md`、`spec/tasks/PROGRESS.json`，以及在需要时维护父 Spec。Worker 不写 Spec。
 > 1. Spec 是拆任务的可选前置，不是门禁。仓库已有自己的 Spec 规范就沿用。没有规范时，可以按 `SPEC-TEMPLATE.md` 写成 `spec/YYYY-MM-DD-HHMM-*.md`，状态至少 `In Review` 再派单。你也可以不写 Spec，直接拆 `READY` 任务。
-> 2. 拆解任务时，一张卡只做一件事，`Allowed Files` 互不重叠。先运行 `agent-board conflict --files <候选文件列表>`，通过后再写入 `BOARD.md`（状态 `READY`）并建好分支。必须等另一张卡合入后再做的，在备注写 `depends:FIX-09` 或 `depends:FIX-09,FIX-11`。状态仍是 `READY`。`claim` 在这些前置都变成 `DONE` 之前会拒绝领取，并输出 `WAITING_ON`，不改这一行。
-> 3. 每轮巡检运行 `agent-board check` 获取紧凑摘要，批量审查合入 `IN_REVIEW` 分支、关闭 `OPEN` 反馈，并更新 `PROGRESS.json`。若本轮有父 Spec，合入后把 Commit SHA、实际改动范围和未完成项追加到验收记录；已写过的记录只追加、不改写。
+> 2. 拆解任务时，一张卡只做一件事，`Allowed Files` 互不重叠。先运行 `agent-board conflict --files <候选文件列表>`，通过后再写入 `BOARD.md`（状态 `READY`）并建好分支。必须等另一张卡合入后再做的，在备注写**机器可解析**的 `depends:FIX-09` / `depends:A+B+C`（短 id 仅唯一后缀可解析）。人话「建议先合」无效。拆完跑 `agent-board ready` 核对 WAVE。状态仍是 `READY`；`claim` 在前置都 `DONE` 前输出 `WAITING_ON`；与 `CLAIMED` 白名单撞车输出 `FILE_OVERLAP`。
+> 3. 每轮巡检运行 `agent-board check`（含 ready 摘要）获取紧凑摘要，批量审查合入 `IN_REVIEW` 分支、关闭 `OPEN` 反馈，并更新 `PROGRESS.json`。若本轮有父 Spec，合入后把 Commit SHA、实际改动范围和未完成项追加到验收记录；已写过的记录只追加、不改写。
 
 ### 给「执行 Worker AI」（如 Cursor / Codex / Claude Code）
 > 请阅读 `BOARD.md` 与 `WORKER-SKILL.md`，按顺序自主循环执行：
-> 1. 运行 `agent-board claim --agent <你的唯一名>` 原子抢单（勿手改 `BOARD.md` 领单）；输出 `CLAIMED <ID> ...` 则开工，`WAITING_ON <前置ID>` 表示前置任务还没 `DONE`，`NO_READY_TASKS` 则等待或退出。可用 `--json` 供脚本解析。
+> 1. 可先 `agent-board ready` 看可领波次；再 `agent-board claim --agent <你的唯一名>` 原子抢单（勿手改 `BOARD.md`）。`CLAIMED` 开工；`WAITING_ON` / `FILE_OVERLAP` 换下一波或退出；`NO_READY_TASKS` 等待。可用 `--json`。
 > 2. 在独立 `git worktree` 中仅修改任务卡规定的 `Allowed Files`，跑通仓库测试/门禁后提交，回填 `IN_REVIEW` 与 Commit SHA。
 > 3. 若遇到流程或契约卡点，运行 `agent-board feedback --task <ID> --agent Cursor --cat <分类> --msg <描述>` 记录反馈。
 
@@ -105,7 +112,8 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 | `agent-board init [--dir <path>] [--force]` | 初始化 `.agent-board/config.json`、`BOARD.md`、`FEEDBACK.md`、`WORKER-SKILL.md`、`ARCHITECT-SKILL.md`，并在缺失时放入可选的 `SPEC-TEMPLATE.md`（已有文件不覆盖） |
 | `agent-board check [--board <path>] [--feedback <path>] [--json]` | 输出极简状态计数、`IN_REVIEW` 列表与 `OPEN` 反馈（省 Token） |
 | `agent-board conflict --files <a,b> [--board <path>]` | 检测新任务白名单是否与活跃任务重叠（支持目录前缀与 `{a,b}` 展开） |
-| `agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]` | **OS 级原子抢单**：只领 `READY` 且备注里 `depends:` 的前置任务都已是 `DONE` 的行。前置未完成时输出 `WAITING_ON <ID>`，不改状态。无单时输出 `NO_READY_TASKS` |
+| `agent-board ready [--board <path>] [--json]` | 派生可领队列：`CLAIMABLE` / `BLOCKED(deps|files)` / `WAVE0..N`（参考 taskgraph/orbit：ready 由依赖算出，不另存状态） |
+| `agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]` | **OS 级原子抢单**：只领 `READY` 且 `depends:` 前置皆 `DONE`、且 Allowed Files 不与 `CLAIMED` 重叠。否则 `WAITING_ON` / `FILE_OVERLAP`；无单 `NO_READY_TASKS` |
 | `agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg>` | 向 `FEEDBACK.md` 追加一条 `OPEN` 闭环反馈 |
 | `agent-board report --task <ID> --event <claimed/submitted/merged> [--agent <name>]` | 向 `.agent-board/events.jsonl` 追加精确生命周期事件（领取/交单/合入时间戳） |
 | `agent-board serve [--port 4310] [--board <path>] [--host 127.0.0.1]` | 启动零依赖本地实时热更新监控页（SSE + `fs.watch`） |

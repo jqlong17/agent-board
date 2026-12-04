@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseBoard } from './board.mjs';
-import { unmetDependencies } from './claim.mjs';
+import { unmetDependencies } from './schedule.mjs';
 import { loadTaskTimestamps } from './events.mjs';
 
 const gitTsCache = new Map();

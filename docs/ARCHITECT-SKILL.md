@@ -24,7 +24,12 @@ agent-board conflict --files <候选文件列表>
 
 - 有重叠就改边界或等对方合入，不要把该行标成 `READY`。
 - 通过后再写入 `BOARD.md`（状态 `READY`）并建好分支。
-- 必须等另一张卡合入后再做的，备注写 `depends:TASK-ID`（多个用逗号）。状态仍是 `READY`。`claim` 在前置变为 `DONE` 之前会拒绝领取。
+- 必须等另一张卡合入后再做的，备注写机器可解析依赖（状态仍是 `READY`）：
+  - `depends:POCKET-10C` 或 `depends:POCKET-10A+POCKET-10B+POCKET-10C`
+  - 短 id（如 `depends:10C`）仅在看板里**唯一后缀匹配**时生效
+  - 人话「建议先合」**不算**依赖——`claim` 会照领
+- 派单后跑 `agent-board ready`：看 `CLAIMABLE` / `BLOCKED` / `WAVE0..N`。白名单与正在 `CLAIMED` 的卡重叠时，后卡会被 `FILE_OVERLAP` 挡住。
+- Prior art：`taskgraph` / `orbit` / `spool`（DAG ready 队列）；`obra/superpowers`（文件冲突则勿并行）。
 
 ## 3. 任务卡里要有的字段
 
@@ -41,6 +46,15 @@ agent-board conflict --files <候选文件列表>
 - 没有规范：可以按 `SPEC-TEMPLATE.md` 写成 `spec/YYYY-MM-DD-HHMM-slug.md`，状态至少 `In Review` 再派单。
 - 也可以不写 Spec，直接拆 `READY` 任务。
 - Worker 不新建、不回写 Spec。契约要改时，Worker 停手，由主架构师改。
+
+## 4.1 跨端 / 同步类任务：先更新真源矩阵
+
+涉及 Mac UI ↔ runtime ↔ `dsh-pocket-ios`（或「用户以为已同步」）的能力，标 `READY` 前必须对照并按需更新：
+
+[`docs/技术设计/domain-truth-matrix-v1.md`](../../../docs/技术设计/domain-truth-matrix-v1.md)
+
+- 任务目标若写「同步桌面 / 看见 Mac 会话 / 双向实时」，矩阵对应行标签须已是 `real` 或可验证 `proxy`；仍为 `stub` / `divergent` / `absent` 时，改目标措辞或先开「真源闭合」卡。
+- 验收不得只用「RPC 200 + 单测绿」代替矩阵中的身份对齐 / 副作用对齐句。
 
 ## 5. 每轮合入
 

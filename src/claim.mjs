@@ -7,6 +7,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseBoard } from './board.mjs';
 import { appendEvent } from './events.mjs';
+import {
+  fileOverlapBlockers,
+  parseDepends,
+  unmetDependencies
+} from './schedule.mjs';
+
+export { parseDepends, unmetDependencies, fileOverlapBlockers };
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -61,21 +68,6 @@ function getCheckedOutBranches(cwd) {
   } catch {
     return new Set();
   }
-}
-
-/** `depends:FIX-09` or `depends:FIX-09,FIX-11` inside the note cell. */
-export function parseDepends(note) {
-  const matched = String(note ?? '').match(
-    /depends:\s*([A-Za-z][A-Za-z0-9-]*(?:\s*,\s*[A-Za-z][A-Za-z0-9-]*)*)/i
-  );
-  if (!matched) return [];
-  return matched[1].split(',').map((id) => id.trim()).filter(Boolean);
-}
-
-/** Prerequisite ids that are missing or not yet DONE. */
-export function unmetDependencies(row, rows) {
-  const byId = new Map(rows.map((item) => [item.id, item]));
-  return parseDepends(row.note).filter((id) => byId.get(id)?.status !== 'DONE');
 }
 
 function updateBoardRowToClaimed(markdown, taskId, agentCell) {
@@ -138,6 +130,21 @@ export async function claimNextTask({
           ownedBy: ownedBy ?? { agent: targetRow?.agent ?? 'unknown' }
         };
       }
+      if (targetRow) {
+        const waitingOn = unmetDependencies(targetRow, parsed.rows);
+        if (waitingOn.length) {
+          return { ok: false, reason: 'WAITING_ON', taskId, waitingOn };
+        }
+        const fileBlockers = fileOverlapBlockers(targetRow, parsed.rows);
+        if (fileBlockers.length) {
+          return {
+            ok: false,
+            reason: 'FILE_OVERLAP',
+            taskId,
+            fileBlockers
+          };
+        }
+      }
     }
 
     const candidates = parsed.rows.filter((r) => {
@@ -149,7 +156,11 @@ export async function claimNextTask({
       return true;
     });
 
-    const claimable = candidates.filter((row) => unmetDependencies(row, parsed.rows).length === 0);
+    const claimable = candidates.filter((row) => {
+      if (unmetDependencies(row, parsed.rows).length > 0) return false;
+      if (fileOverlapBlockers(row, parsed.rows).length > 0) return false;
+      return true;
+    });
     if (claimable.length === 0) {
       const waiting = candidates.find((row) => unmetDependencies(row, parsed.rows).length > 0);
       if (waiting) {
@@ -158,6 +169,15 @@ export async function claimNextTask({
           reason: 'WAITING_ON',
           taskId: waiting.id,
           waitingOn: unmetDependencies(waiting, parsed.rows)
+        };
+      }
+      const fileHit = candidates.find((row) => fileOverlapBlockers(row, parsed.rows).length > 0);
+      if (fileHit) {
+        return {
+          ok: false,
+          reason: 'FILE_OVERLAP',
+          taskId: fileHit.id,
+          fileBlockers: fileOverlapBlockers(fileHit, parsed.rows)
         };
       }
       return { ok: false, reason: taskId ? 'TASK_NOT_AVAILABLE' : 'NO_READY_TASKS' };

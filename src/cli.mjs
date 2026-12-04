@@ -14,6 +14,11 @@ import { ensureDashboardRunning } from './auto-serve.mjs';
 import { claimNextTask } from './claim.mjs';
 import { detectConflicts } from './conflict.mjs';
 import { appendEvent } from './events.mjs';
+import {
+  classifyReady,
+  computeWaves,
+  formatReadySummary
+} from './schedule.mjs';
 
 const REPORT_EVENTS = new Set(['dispatched', 'claimed', 'submitted', 'merged']);
 
@@ -22,12 +27,16 @@ const USAGE = `agent-board — zero-dep multi-agent BOARD helper (Core v0.1)
 Usage:
   agent-board init [--dir <path>] [--force]
   agent-board check [--board <path>] [--feedback <path>] [--json]
+  agent-board ready [--board <path>] [--json]   # claimable vs blocked + WAVE0..N
   agent-board conflict --files <a,b> [--board <path>]
   agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg> [--suggest <text>] [--feedback <path>]
   agent-board serve [--port <4310>] [--host <127.0.0.1>] [--board <path>]
   agent-board claim --agent <name> [--session <id>] [--task <ID>] [--board <path>] [--json]
   agent-board report --task <ID> --event <dispatched|claimed|submitted|merged> [--agent <name>] [--events <path>]
   agent-board --help | -h
+
+Depends notes (BOARD 备注): depends:POCKET-10C 或 depends:10A+10B+10C（短 id 可唯一后缀解析）
+Claim skips READY rows until depends are DONE, and skips Allowed Files overlapping CLAIMED.
 `;
 
 const DEFAULT_CONFIG = {
@@ -145,6 +154,11 @@ async function cmdCheck(flags, cwd, stdout, stderr) {
   const openFeedback = feedbackMd ? parseOpenFeedback(feedbackMd) : [];
   const inReview = parsed.rows.filter((r) => r.status === 'IN_REVIEW').map((r) => r.id);
 
+  const schedule = {
+    ...classifyReady(parsed.rows),
+    ...computeWaves(parsed.rows)
+  };
+
   if (flags.json) {
     writeOut(
       stdout,
@@ -153,7 +167,9 @@ async function cmdCheck(flags, cwd, stdout, stderr) {
           counts: parsed.counts,
           inReview,
           openFeedback,
-          summary: formatBoardSummary(parsed)
+          schedule,
+          summary: formatBoardSummary(parsed),
+          ready: formatReadySummary(parsed)
         },
         null,
         2
@@ -163,7 +179,31 @@ async function cmdCheck(flags, cwd, stdout, stderr) {
   }
 
   writeOut(stdout, formatBoardSummary(parsed));
+  writeOut(stdout, formatReadySummary(parsed));
   writeOut(stdout, `OPEN_FEEDBACK: ${openFeedback.length}`);
+  return 0;
+}
+
+function cmdReady(flags, cwd, stdout, stderr) {
+  let boardPath = resolvePath(cwd, flags.board, 'spec/tasks/BOARD.md');
+  if (!fs.existsSync(boardPath) && !flags.board) {
+    const alt = path.resolve(cwd, 'BOARD.md');
+    if (fs.existsSync(alt)) boardPath = alt;
+  }
+  if (!fs.existsSync(boardPath)) {
+    writeOut(stderr, `board not found: ${boardPath}`);
+    return 2;
+  }
+  const parsed = parseBoard(fs.readFileSync(boardPath, 'utf8'));
+  const schedule = {
+    ...classifyReady(parsed.rows),
+    ...computeWaves(parsed.rows)
+  };
+  if (flags.json) {
+    writeOut(stdout, JSON.stringify(schedule, null, 2));
+    return 0;
+  }
+  writeOut(stdout, formatReadySummary(parsed));
   return 0;
 }
 
@@ -278,6 +318,8 @@ export async function runCli(argv, io = {}) {
       return cmdInit(flags, cwd, stdout);
     case 'check':
       return cmdCheck(flags, cwd, stdout, stderr);
+    case 'ready':
+      return cmdReady(flags, cwd, stdout, stderr);
     case 'conflict':
       return cmdConflict(flags, cwd, stdout, stderr);
     case 'feedback':
@@ -319,6 +361,8 @@ async function cmdClaim(flags, cwd, stdout, stderr) {
   if (!res.ok) {
     if (res.reason === 'WAITING_ON') {
       writeOut(stdout, `WAITING_ON ${res.waitingOn.join(',')} task=${res.taskId}`);
+    } else if (res.reason === 'FILE_OVERLAP') {
+      writeOut(stdout, `FILE_OVERLAP ${res.fileBlockers.join(',')} task=${res.taskId}`);
     } else {
       writeOut(stdout, res.reason);
     }

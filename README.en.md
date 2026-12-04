@@ -57,6 +57,13 @@ Antigravity (Gemini) dispatches READY ─▶ Cursor Workers atomic-claim + build
 
 ---
 
+## 0.2.0 · Dependency-aware ready queue (2026-12-04)
+
+- New `agent-board ready`: `CLAIMABLE` / `BLOCKED(deps|files)` / `WAVE0..N`
+- `depends:` accepts `A,B` / `A+B` / unique short-id suffixes; prose notes are ignored
+- `claim` returns `WAITING_ON` until deps are `DONE`, or `FILE_OVERLAP` vs active `CLAIMED` whitelists
+- Prior art: taskgraph / orbit / spool (derived ready); superpowers (do not parallelize file collisions)
+
 ## 1-Minute Quickstart
 
 Requires Node.js ≥ 18 (**zero external dependencies**):
@@ -87,7 +94,7 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 ### For Your Chief Architect AI (e.g., Antigravity / Claude / GPT)
 > You are the Chief Architect. Read `ARCHITECT-SKILL.md` and follow it when splitting work and merging (`agent-board init` writes that file only when it is missing; the source is `docs/ARCHITECT-SKILL.md` in this package). You maintain `spec/tasks/BOARD.md`, `spec/tasks/FEEDBACK.md`, `spec/tasks/PROGRESS.json`, and a parent spec only when you choose to write one. Workers do not write specs.
 > 1. A spec is an optional prelude to task splitting, not a gate. If the repository already has its own spec convention, follow that. If it has none, you may copy `SPEC-TEMPLATE.md` to `spec/YYYY-MM-DD-HHMM-*.md` and reach at least `In Review` before dispatch. You may also dispatch `READY` tasks with no spec.
-> 2. One card, one outcome, disjoint `Allowed Files`. Run `agent-board conflict --files <paths>` first, then add the `READY` row and create its branch. If a card must wait until another card is merged, put `depends:FIX-09` or `depends:FIX-09,FIX-11` in the note. Leave the status `READY`. `claim` refuses that row and prints `WAITING_ON` until every listed id is `DONE`.
+> 2. One card, one outcome, disjoint `Allowed Files`. Run `agent-board conflict --files <paths>` first, then add the `READY` row and create its branch. If a card must wait until another card is merged, put machine-readable `depends:FIX-09` / `depends:A+B+C` in the note (short ids resolve only when unique). Human prose like “please merge X first” is ignored. Run `agent-board ready` to inspect WAVEs. Leave status `READY`. `claim` prints `WAITING_ON` until deps are `DONE`, or `FILE_OVERLAP` if Allowed Files collide with a `CLAIMED` row.
 > 3. Run `agent-board check` each wave for a compact summary, batch-merge `IN_REVIEW` branches, resolve `OPEN` feedback, and update `PROGRESS.json`. If this wave has a parent spec, append the commit SHA, actual scope, and leftovers to its acceptance log. Append only; do not rewrite existing entries.
 
 ### For Your Worker Agents (e.g., Cursor / Codex / Claude Code)
@@ -105,7 +112,8 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 | `agent-board init [--dir <path>] [--force]` | Scaffold `.agent-board/config.json`, `BOARD.md`, `FEEDBACK.md`, `WORKER-SKILL.md`, `ARCHITECT-SKILL.md`, and `SPEC-TEMPLATE.md` when that file is absent (existing files are kept) |
 | `agent-board check [--board <path>] [--feedback <path>] [--json]` | Print compact token-saving status counts, `IN_REVIEW` list, and `OPEN` feedback |
 | `agent-board conflict --files <a,b> [--board <path>]` | Check `Allowed Files` overlap against active tasks (supports dir prefixes & `{a,b}` braces) |
-| `agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]` | **OS-level atomic claim**: claims a `READY` row only when every id in its note `depends:` is `DONE`. Otherwise prints `WAITING_ON <ID>` and leaves the row unchanged. Prints `NO_READY_TASKS` when nothing is claimable |
+| `agent-board ready [--board <path>] [--json]` | Derived ready queue: `CLAIMABLE` / `BLOCKED(deps|files)` / `WAVE0..N` (taskgraph/orbit style — ready is computed, not stored) |
+| `agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]` | **OS-level atomic claim**: only when `depends:` are `DONE` and Allowed Files do not overlap a `CLAIMED` row. Else `WAITING_ON` / `FILE_OVERLAP`; empty → `NO_READY_TASKS` |
 | `agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg>` | Append an `OPEN` feedback entry to `FEEDBACK.md` |
 | `agent-board report --task <ID> --event <claimed/submitted/merged> [--agent <name>]` | Append a precise lifecycle event to `.agent-board/events.jsonl` (claim / submit / merge timestamps) |
 | `agent-board serve [--port 4310] [--board <path>] [--host 127.0.0.1]` | Start the zero-dep live SSE + `fs.watch` web dashboard |
