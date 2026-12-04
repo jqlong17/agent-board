@@ -83,12 +83,12 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 ### For Your Chief Architect AI (e.g., Antigravity / Claude / GPT)
 > You are the Chief Architect. Read `ARCHITECT-SKILL.md` and follow it when splitting work and merging (`agent-board init` writes that file only when it is missing; the source is `docs/ARCHITECT-SKILL.md` in this package). You maintain `spec/tasks/BOARD.md`, `spec/tasks/FEEDBACK.md`, `spec/tasks/PROGRESS.json`, and a parent spec only when you choose to write one. Workers do not write specs.
 > 1. A spec is an optional prelude to task splitting, not a gate. If the repository already has its own spec convention, follow that. If it has none, you may copy `SPEC-TEMPLATE.md` to `spec/YYYY-MM-DD-HHMM-*.md` and reach at least `In Review` before dispatch. You may also dispatch `READY` tasks with no spec.
-> 2. One card, one outcome, disjoint `Allowed Files`. Run `agent-board conflict --files <paths>` first, then add the `READY` row and create its branch.
+> 2. One card, one outcome, disjoint `Allowed Files`. Run `agent-board conflict --files <paths>` first, then add the `READY` row and create its branch. If a card must wait until another card is merged, put `depends:FIX-09` or `depends:FIX-09,FIX-11` in the note. Leave the status `READY`. `claim` refuses that row and prints `WAITING_ON` until every listed id is `DONE`.
 > 3. Run `agent-board check` each wave for a compact summary, batch-merge `IN_REVIEW` branches, resolve `OPEN` feedback, and update `PROGRESS.json`. If this wave has a parent spec, append the commit SHA, actual scope, and leftovers to its acceptance log. Append only; do not rewrite existing entries.
 
 ### For Your Worker Agents (e.g., Cursor / Codex / Claude Code)
 > Read `BOARD.md` and `WORKER-SKILL.md`, then loop autonomously:
-> 1. Run `agent-board claim --agent <your-unique-name>` (do not hand-edit `BOARD.md` to claim). `CLAIMED <ID> ...` means start work; `NO_READY_TASKS` means wait or exit. Use `--json` for scripts.
+> 1. Run `agent-board claim --agent <your-unique-name>` (do not hand-edit `BOARD.md` to claim). `CLAIMED <ID> ...` means start work; `WAITING_ON <id>` means a prerequisite is not `DONE` yet; `NO_READY_TASKS` means wait or exit. Use `--json` for scripts.
 > 2. In an isolated `git worktree`, edit only `Allowed Files`, run repo verification gates, commit, and update the row to `IN_REVIEW` + Commit SHA.
 > 3. If you hit any workflow or contract friction, run `agent-board feedback --task <ID> --agent Cursor --cat <category> --msg <details>`.
 
@@ -101,7 +101,7 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 | `agent-board init [--dir <path>] [--force]` | Scaffold `.agent-board/config.json`, `BOARD.md`, `FEEDBACK.md`, `WORKER-SKILL.md`, `ARCHITECT-SKILL.md`, and `SPEC-TEMPLATE.md` when that file is absent (existing files are kept) |
 | `agent-board check [--board <path>] [--feedback <path>] [--json]` | Print compact token-saving status counts, `IN_REVIEW` list, and `OPEN` feedback |
 | `agent-board conflict --files <a,b> [--board <path>]` | Check `Allowed Files` overlap against active tasks (supports dir prefixes & `{a,b}` braces) |
-| `agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]` | **OS-level atomic claim**: mutex-serializes concurrent workers, flips `READY→CLAIMED`, appends `events.jsonl`; prints `NO_READY_TASKS` when empty |
+| `agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]` | **OS-level atomic claim**: claims a `READY` row only when every id in its note `depends:` is `DONE`. Otherwise prints `WAITING_ON <ID>` and leaves the row unchanged. Prints `NO_READY_TASKS` when nothing is claimable |
 | `agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg>` | Append an `OPEN` feedback entry to `FEEDBACK.md` |
 | `agent-board report --task <ID> --event <claimed/submitted/merged> [--agent <name>]` | Append a precise lifecycle event to `.agent-board/events.jsonl` (claim / submit / merge timestamps) |
 | `agent-board serve [--port 4310] [--board <path>] [--host 127.0.0.1]` | Start the zero-dep live SSE + `fs.watch` web dashboard |
@@ -111,6 +111,7 @@ Example for parallel workers:
 ```bash
 agent-board claim --agent Cursor-1
 # CLAIMED FIX-02 branch=worker/fix-02-... card=[fix-02](...)
+# or: WAITING_ON FIX-09 task=FIX-11
 # or: NO_READY_TASKS
 
 agent-board claim --agent Cursor-1 --json   # machine-readable for scripts / agents

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
-import { claimNextTask } from '../src/claim.mjs';
+import { claimNextTask, parseDepends, unmetDependencies } from '../src/claim.mjs';
 
 const execFileAsync = promisify(execFile);
 const BIN = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../bin/agent-board.mjs');
@@ -36,6 +36,44 @@ test('claimNextTask atomically claims READY task and returns NO_READY_TASKS when
 
   const board = fs.readFileSync(path.join(tmp, 'spec/tasks/BOARD.md'), 'utf8');
   assert.match(board, /`T-01`\s*\|\s*`CLAIMED`.*Cursor-1/);
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('claim skips a READY task until every depends: id is DONE', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-board-depends-'));
+  fs.mkdirSync(path.join(tmp, 'spec/tasks'), { recursive: true });
+  const board = [
+    '| Task ID | 状态 | 分支 | 任务卡 | Allowed Files | 认领 Agent | Commit | 备注 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| `FIX-11` | `READY` | `worker/fix-11` | [fix-11](fix-11.md) | `src/tree.swift` | — | — | depends:FIX-09 文件树 |',
+    '| `FIX-09` | `READY` | `worker/fix-09` | [fix-09](fix-09.md) | `src/panel.swift` | — | — | 选文件夹 |',
+    '| `FIX-08` | `DONE` | `worker/fix-08` | [fix-08](fix-08.md) | `src/split.swift` | — | `abc` | 已合入 |'
+  ].join('\n') + '\n';
+  fs.writeFileSync(path.join(tmp, 'spec/tasks/BOARD.md'), board);
+
+  assert.deepEqual(parseDepends('等合入 depends:FIX-09,FIX-11 之后'), ['FIX-09', 'FIX-11']);
+  assert.deepEqual(unmetDependencies({ note: 'depends:FIX-09' }, [
+    { id: 'FIX-09', status: 'IN_REVIEW' }
+  ]), ['FIX-09']);
+
+  const named = await claimNextTask({ cwd: tmp, agent: 'Cursor-1', taskId: 'FIX-11' });
+  assert.equal(named.ok, false);
+  assert.equal(named.reason, 'WAITING_ON');
+  assert.deepEqual(named.waitingOn, ['FIX-09']);
+
+  const next = await claimNextTask({ cwd: tmp, agent: 'Cursor-2' });
+  assert.equal(next.ok, true);
+  assert.equal(next.task.id, 'FIX-09');
+
+  const still = await claimNextTask({ cwd: tmp, agent: 'Cursor-3', taskId: 'FIX-11' });
+  assert.equal(still.reason, 'WAITING_ON');
+
+  const md = fs.readFileSync(path.join(tmp, 'spec/tasks/BOARD.md'), 'utf8')
+    .replace('| `FIX-09` | `CLAIMED` |', '| `FIX-09` | `DONE` |');
+  fs.writeFileSync(path.join(tmp, 'spec/tasks/BOARD.md'), md);
+  const after = await claimNextTask({ cwd: tmp, agent: 'Cursor-4', taskId: 'FIX-11' });
+  assert.equal(after.ok, true);
+  assert.equal(after.task.id, 'FIX-11');
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 

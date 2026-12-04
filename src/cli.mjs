@@ -307,7 +307,11 @@ async function cmdClaim(flags, cwd, stdout, stderr) {
     return 0;
   }
   if (!res.ok) {
-    writeOut(stdout, res.reason);
+    if (res.reason === 'WAITING_ON') {
+      writeOut(stdout, `WAITING_ON ${res.waitingOn.join(',')} task=${res.taskId}`);
+    } else {
+      writeOut(stdout, res.reason);
+    }
     return 0;
   }
   writeOut(stdout, `CLAIMED ${res.task.id} branch=${res.task.branch} card=${res.task.card}`);

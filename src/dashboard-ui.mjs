@@ -280,7 +280,7 @@ function render() {
         '<td class="short">' + esc(t.shortName) + '</td>' +
         '<td class="obj">' + esc(t.objective) + '</td>' +
         '<td>' + esc(t.agent) + '</td>' +
-        '<td><span class="badge st-' + esc(t.status) + '">' + esc(STATUS_LABEL[t.status] || t.status) + '</span></td>' +
+        '<td><span class="badge st-' + esc(t.status) + '">' + esc(t.waitingOn && t.waitingOn.length ? ('等待 ' + t.waitingOn.join(',')) : (STATUS_LABEL[t.status] || t.status)) + '</span></td>' +
         '<td class="num">' + fmtTime(t.claimedAt) + '</td>' +
         '<td class="num">' + fmtTime(t.completedAt) + '</td>' +
         '<td class="num">' + fmtDur(dur) + '</td>' +
