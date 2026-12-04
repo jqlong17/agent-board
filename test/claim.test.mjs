@@ -26,16 +26,22 @@ test('claimNextTask atomically claims READY task and returns NO_READY_TASKS when
   fs.mkdirSync(path.join(tmp, 'spec/tasks'), { recursive: true });
   fs.writeFileSync(path.join(tmp, 'spec/tasks/BOARD.md'), makeBoard(['T-01']));
 
-  const first = await claimNextTask({ cwd: tmp, agent: 'Cursor-1' });
+  const first = await claimNextTask({ cwd: tmp, agent: 'Cursor-1', session: 'win-alpha' });
   assert.equal(first.ok, true);
   assert.equal(first.task.id, 'T-01');
+  assert.equal(first.task.agent, 'Cursor-1 (win-alpha)');
+
+  const dup = await claimNextTask({ cwd: tmp, agent: 'Cursor-2', session: 'win-beta', taskId: 'T-01' });
+  assert.equal(dup.ok, false);
+  assert.equal(dup.reason, 'TASK_NOT_AVAILABLE');
+  assert.equal(dup.ownedBy?.session, 'win-alpha');
 
   const second = await claimNextTask({ cwd: tmp, agent: 'Cursor-2' });
   assert.equal(second.ok, false);
   assert.equal(second.reason, 'NO_READY_TASKS');
 
   const board = fs.readFileSync(path.join(tmp, 'spec/tasks/BOARD.md'), 'utf8');
-  assert.match(board, /`T-01`\s*\|\s*`CLAIMED`.*Cursor-1/);
+  assert.match(board, /`T-01`\s*\|\s*`CLAIMED`.*Cursor-1 \(win-alpha\)/);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 

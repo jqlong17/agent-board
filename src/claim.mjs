@@ -103,6 +103,7 @@ export async function claimNextTask({
   cwd,
   boardPath = 'spec/tasks/BOARD.md',
   agent,
+  session = null,
   taskId = null,
   eventsPath = '.agent-board/events.jsonl',
   lockDir = '.agent-board'
@@ -121,6 +122,23 @@ export async function claimNextTask({
     const activeBranches = getCheckedOutBranches(cwd);
     const leasesDir = path.join(absLockDir, 'locks');
     fs.mkdirSync(leasesDir, { recursive: true });
+
+    if (taskId) {
+      const targetRow = parsed.rows.find((r) => r.id === taskId);
+      const leaseFile = path.join(leasesDir, `${taskId}.lock`);
+      let ownedBy = null;
+      if (fs.existsSync(leaseFile)) {
+        try { ownedBy = JSON.parse(fs.readFileSync(leaseFile, 'utf8')); } catch {}
+      }
+      if ((targetRow && targetRow.status !== 'READY') || ownedBy) {
+        return {
+          ok: false,
+          reason: 'TASK_NOT_AVAILABLE',
+          taskId,
+          ownedBy: ownedBy ?? { agent: targetRow?.agent ?? 'unknown' }
+        };
+      }
+    }
 
     const candidates = parsed.rows.filter((r) => {
       if (r.status !== 'READY') return false;
@@ -146,7 +164,8 @@ export async function claimNextTask({
     }
 
     const picked = claimable[0];
-    const { updated, markdown } = updateBoardRowToClaimed(md, picked.id, agent);
+    const agentLabel = session ? `${agent} (${session})` : agent;
+    const { updated, markdown } = updateBoardRowToClaimed(md, picked.id, agentLabel);
     if (!updated) {
       return { ok: false, reason: 'BOARD_UPDATE_FAILED' };
     }
@@ -158,10 +177,10 @@ export async function claimNextTask({
     const leaseFile = path.join(leasesDir, `${picked.id}.lock`);
     fs.writeFileSync(
       leaseFile,
-      JSON.stringify({ taskId: picked.id, agent, pid: process.pid, claimedAt: Date.now() }) + '\n',
+      JSON.stringify({ taskId: picked.id, agent, session, pid: process.pid, claimedAt: Date.now() }) + '\n',
       'utf8'
     );
-    appendEvent(absEvents, { taskId: picked.id, event: 'claimed', agent });
+    appendEvent(absEvents, { taskId: picked.id, event: 'claimed', agent: agentLabel });
 
     return {
       ok: true,
@@ -171,7 +190,8 @@ export async function claimNextTask({
         card: picked.card,
         allowedFiles: picked.allowedFiles,
         note: picked.note,
-        agent
+        agent: agentLabel,
+        session
       }
     };
   } finally {
