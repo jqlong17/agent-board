@@ -10,6 +10,9 @@ import {
   parseOpenFeedback
 } from './board.mjs';
 import { detectConflicts } from './conflict.mjs';
+import { appendEvent } from './events.mjs';
+
+const REPORT_EVENTS = new Set(['dispatched', 'claimed', 'submitted', 'merged']);
 
 const USAGE = `agent-board — zero-dep multi-agent BOARD helper (Core v0.1)
 
@@ -19,6 +22,7 @@ Usage:
   agent-board conflict --files <a,b> [--board <path>]
   agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg> [--suggest <text>] [--feedback <path>]
   agent-board serve [--port <4310>] [--host <127.0.0.1>] [--board <path>]
+  agent-board report --task <ID> --event <dispatched|claimed|submitted|merged> [--agent <name>] [--events <path>]
   agent-board --help | -h
 `;
 
@@ -268,8 +272,28 @@ export async function runCli(argv, io = {}) {
       return cmdFeedback(flags, cwd, stdout, stderr);
     case 'serve':
       return cmdServe(flags, cwd, stdout, stderr, io);
+    case 'report':
+      return cmdReport(flags, cwd, stdout, stderr);
     default:
       writeOut(stderr, `unknown command: ${command}`);
       return 2;
   }
+}
+
+function cmdReport(flags, cwd, stdout, stderr) {
+  const task = typeof flags.task === 'string' ? flags.task.trim() : '';
+  const event = typeof flags.event === 'string' ? flags.event.trim() : '';
+  if (!task) {
+    writeOut(stderr, 'missing --task');
+    return 2;
+  }
+  if (!REPORT_EVENTS.has(event)) {
+    writeOut(stderr, `invalid --event (want dispatched|claimed|submitted|merged)`);
+    return 2;
+  }
+  const eventsPath = resolvePath(cwd, flags.events, '.agent-board/events.jsonl');
+  const agent = typeof flags.agent === 'string' ? flags.agent : undefined;
+  appendEvent(eventsPath, { taskId: task, event, agent });
+  writeOut(stdout, `reported ${event} for ${task}`);
+  return 0;
 }

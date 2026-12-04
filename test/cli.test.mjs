@@ -238,3 +238,42 @@ test('feedback appends OPEN row', async () => {
   assert.match(md, /`OPEN`/);
   assert.match(md, /need cli/);
 });
+
+test('report writes JSONL and exits 0', async () => {
+  const dir = tmpDir();
+  const io = captureIo();
+  const code = await runCli(
+    ['node', 'agent-board', 'report', '--task', 'T-1', '--event', 'claimed', '--agent', 'Cursor'],
+    { cwd: dir, stdout: io.stdout, stderr: io.stderr }
+  );
+  assert.equal(code, 0);
+  assert.match(io.out(), /reported claimed for T-1/);
+  const eventsPath = path.join(dir, '.agent-board', 'events.jsonl');
+  const lines = fs.readFileSync(eventsPath, 'utf8').trim().split('\n');
+  assert.equal(lines.length, 1);
+  const row = JSON.parse(lines[0]);
+  assert.equal(row.taskId, 'T-1');
+  assert.equal(row.event, 'claimed');
+  assert.equal(row.agent, 'Cursor');
+});
+
+test('report rejects invalid event with exit 2', async () => {
+  const io = captureIo();
+  const code = await runCli(
+    ['node', 'agent-board', 'report', '--task', 'T-1', '--event', 'nope'],
+    { cwd: tmpDir(), stdout: io.stdout, stderr: io.stderr }
+  );
+  assert.equal(code, 2);
+  assert.match(io.err(), /invalid --event/i);
+});
+
+test('help lists report', async () => {
+  const io = captureIo();
+  const code = await runCli(['node', 'agent-board', '--help'], {
+    cwd: process.cwd(),
+    stdout: io.stdout,
+    stderr: io.stderr
+  });
+  assert.equal(code, 0);
+  assert.match(io.out(), /report/i);
+});
