@@ -23,15 +23,17 @@ Switch to the comparison tab to inspect per-track completion bars, target defini
 
 ## What Problems Does It Solve?
 
-Running 2–4 AI coding agents in parallel usually hits four walls:
+Running 2–4 AI coding agents in parallel usually hits five walls:
 
 1. **Merge Conflicts Everywhere** — agents unknowingly edit the same files.
    - **Solution**: Every task declares an `Allowed Files` whitelist. `agent-board conflict` blocks overlapping dispatches before work starts, paired with `git worktree` isolation.
-2. **Token Burn on Mechanical Checks** — the orchestrator AI wastes thousands of tokens re-reading full boards and verbose test logs every wave.
+2. **Duplicate Claims Under Concurrency** — multiple workers read `BOARD.md` then rewrite it, racing on the same `READY` row (TOCTOU).
+   - **Solution**: `agent-board claim` serializes claiming with an OS-level atomic lock (`fs.openSync(..., 'wx')` / `O_CREAT|O_EXCL`), verifies the board + `git worktree list` + per-task lease inside the critical section, then atomically flips `READY→CLAIMED` and appends `events.jsonl`.
+3. **Token Burn on Mechanical Checks** — the orchestrator AI wastes thousands of tokens re-reading full boards and verbose test logs every wave.
    - **Solution**: `agent-board check` prints a compact ~100-token summary of counts, `IN_REVIEW` tasks, and `OPEN` feedback.
-3. **Opaque Progress & Repeated Friction** — hard to know what is running, how long it took, or what tripped workers up.
+4. **Opaque Progress & Repeated Friction** — hard to know what is running, how long it took, or what tripped workers up.
    - **Solution**: `agent-board serve` gives a live local web dashboard; workers log friction into `FEEDBACK.md` so the orchestrator continuously improves scripts and templates.
-4. **Framework / SDK Lock-In** — mixing models across different IDEs and CLIs is painful.
+5. **Framework / SDK Lock-In** — mixing models across different IDEs and CLIs is painful.
    - **Solution**: Pure **Git + Markdown + Node.js built-ins** (zero third-party dependencies). Any agent that can read files and run shell commands works out of the box.
 
 ---
@@ -44,10 +46,10 @@ Battle-tested in a multi-language desktop project (35+ tasks merged in a single 
   - Owns **prototyping, interaction design, technical architecture, and disjoint `READY` task dispatch**;
   - Tracks goal-vs-reality deltas (`PROGRESS.json`), batch-reviews/merges `IN_REVIEW` waves, and resolves `FEEDBACK.md`.
 - **Parallel Execution Workers — Cursor (2–4 parallel windows)**:
-  - Self-serve `READY` tasks from `BOARD.md` → develop in isolated `git worktree`s with Red→Green TDD → pass repo gates → mark `IN_REVIEW` with Commit SHA → claim the next task.
+  - Run `agent-board claim --agent <unique-name>` for an atomic next `READY` task → develop in isolated `git worktree`s with Red→Green TDD → pass repo gates → mark `IN_REVIEW` with Commit SHA → `claim` again.
 
 ```text
-Antigravity (Gemini) dispatches READY ─▶ Cursor Workers claim & build in git worktrees
+Antigravity (Gemini) dispatches READY ─▶ Cursor Workers atomic-claim + build in git worktrees
           ▲                                                    │
           └── Batch review/merge + resolve FEEDBACK ◀── Pass gates (IN_REVIEW) + log friction
 ```
@@ -84,8 +86,8 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 
 ### For Your Worker Agents (e.g., Cursor / Codex / Claude Code)
 > Read `BOARD.md` and `WORKER-SKILL.md`, then loop autonomously:
-> 1. Claim the first `READY` task (`CLAIMED`) and work in an isolated `git worktree`.
-> 2. Edit only `Allowed Files`, run repo verification gates, commit, and update the row to `IN_REVIEW` + Commit SHA.
+> 1. Run `agent-board claim --agent <your-unique-name>` (do not hand-edit `BOARD.md` to claim). `CLAIMED <ID> ...` means start work; `NO_READY_TASKS` means wait or exit. Use `--json` for scripts.
+> 2. In an isolated `git worktree`, edit only `Allowed Files`, run repo verification gates, commit, and update the row to `IN_REVIEW` + Commit SHA.
 > 3. If you hit any workflow or contract friction, run `agent-board feedback --task <ID> --agent Cursor --cat <category> --msg <details>`.
 
 ---
@@ -97,9 +99,20 @@ node bin/agent-board.mjs serve --board /path/to/your-repo/spec/tasks/BOARD.md --
 | `agent-board init [--dir <path>] [--force]` | Scaffold `.agent-board/config.json`, `BOARD.md`, `FEEDBACK.md`, `WORKER-SKILL.md` |
 | `agent-board check [--board <path>] [--feedback <path>] [--json]` | Print compact token-saving status counts, `IN_REVIEW` list, and `OPEN` feedback |
 | `agent-board conflict --files <a,b> [--board <path>]` | Check `Allowed Files` overlap against active tasks (supports dir prefixes & `{a,b}` braces) |
+| `agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]` | **OS-level atomic claim**: mutex-serializes concurrent workers, flips `READY→CLAIMED`, appends `events.jsonl`; prints `NO_READY_TASKS` when empty |
 | `agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg>` | Append an `OPEN` feedback entry to `FEEDBACK.md` |
 | `agent-board report --task <ID> --event <claimed/submitted/merged> [--agent <name>]` | Append a precise lifecycle event to `.agent-board/events.jsonl` (claim / submit / merge timestamps) |
 | `agent-board serve [--port 4310] [--board <path>] [--host 127.0.0.1]` | Start the zero-dep live SSE + `fs.watch` web dashboard |
+
+Example for parallel workers:
+
+```bash
+agent-board claim --agent Cursor-1
+# CLAIMED FIX-02 branch=worker/fix-02-... card=[fix-02](...)
+# or: NO_READY_TASKS
+
+agent-board claim --agent Cursor-1 --json   # machine-readable for scripts / agents
+```
 
 ---
 
