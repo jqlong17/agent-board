@@ -9,6 +9,7 @@ import {
   parseBoard,
   parseOpenFeedback
 } from './board.mjs';
+import { claimNextTask } from './claim.mjs';
 import { detectConflicts } from './conflict.mjs';
 import { appendEvent } from './events.mjs';
 
@@ -22,6 +23,7 @@ Usage:
   agent-board conflict --files <a,b> [--board <path>]
   agent-board feedback --task <id> --agent <name> --cat <cat> --msg <msg> [--suggest <text>] [--feedback <path>]
   agent-board serve [--port <4310>] [--host <127.0.0.1>] [--board <path>]
+  agent-board claim --agent <name> [--task <ID>] [--board <path>] [--json]
   agent-board report --task <ID> --event <dispatched|claimed|submitted|merged> [--agent <name>] [--events <path>]
   agent-board --help | -h
 `;
@@ -272,12 +274,35 @@ export async function runCli(argv, io = {}) {
       return cmdFeedback(flags, cwd, stdout, stderr);
     case 'serve':
       return cmdServe(flags, cwd, stdout, stderr, io);
+    case 'claim':
+      return cmdClaim(flags, cwd, stdout, stderr);
     case 'report':
       return cmdReport(flags, cwd, stdout, stderr);
     default:
       writeOut(stderr, `unknown command: ${command}`);
       return 2;
   }
+}
+
+async function cmdClaim(flags, cwd, stdout, stderr) {
+  const agent = typeof flags.agent === 'string' ? flags.agent.trim() : '';
+  if (!agent) {
+    writeOut(stderr, 'missing --agent');
+    return 2;
+  }
+  const boardPath = resolvePath(cwd, flags.board, 'spec/tasks/BOARD.md');
+  const taskId = typeof flags.task === 'string' ? flags.task.trim() : null;
+  const res = await claimNextTask({ cwd, boardPath, agent, taskId });
+  if (flags.json) {
+    writeOut(stdout, JSON.stringify(res));
+    return 0;
+  }
+  if (!res.ok) {
+    writeOut(stdout, res.reason);
+    return 0;
+  }
+  writeOut(stdout, `CLAIMED ${res.task.id} branch=${res.task.branch} card=${res.task.card}`);
+  return 0;
 }
 
 function cmdReport(flags, cwd, stdout, stderr) {
